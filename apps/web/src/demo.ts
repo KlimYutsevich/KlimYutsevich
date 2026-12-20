@@ -1,5 +1,7 @@
 import {
   readEntries,
+  type Label,
+  labelsSchema,
   changeEntries,
   type Change,
   primary,
@@ -44,7 +46,12 @@ const defaults: Account[] = (["personal", "family"] as const).map((group) => ({
   currency: "RUB",
 }));
 
-export type Book = { version: 2; entries: Entry[]; accounts: Account[] };
+export type Book = {
+  version: 2;
+  entries: Entry[];
+  accounts: Account[];
+  labels: Label[];
+};
 export type Action =
   Change | { type: "account"; account: Account; original: Account | null };
 
@@ -72,7 +79,12 @@ function check(book: Book) {
 export function readBook(raw: string | null): Book {
   const value: unknown = JSON.parse(raw ?? "[]");
   if (Array.isArray(value))
-    return check({ version: 2, entries: readEntries(raw), accounts: defaults });
+    return check({
+      version: 2,
+      entries: readEntries(raw),
+      accounts: defaults,
+      labels: [],
+    });
   if (
     !value ||
     typeof value !== "object" ||
@@ -82,9 +94,11 @@ export function readBook(raw: string | null): Book {
     !("accounts" in value)
   )
     throw new Error("Unknown demo version");
+  const labels = labelsSchema.parse("labels" in value ? value.labels : []);
   return check({
     version: 2,
-    entries: readEntries(JSON.stringify(value.entries)),
+    labels,
+    entries: readEntries(JSON.stringify(value.entries), labels),
     accounts: accountListSchema.parse(value.accounts),
   });
 }
@@ -98,8 +112,16 @@ export function loadDemo() {
 }
 
 export function apply(book: Book, action: Action): Book {
-  if (action.type !== "account")
-    return check({ ...book, entries: changeEntries(book.entries, action) });
+  if (action.type !== "account") {
+    const labels = action.newLabel
+      ? labelsSchema.parse([...book.labels, action.newLabel])
+      : book.labels;
+    return check({
+      ...book,
+      labels,
+      entries: changeEntries(book.entries, action, labels),
+    });
+  }
   const { account, original } = action;
   const current = book.accounts.find((a) => a.id === account.id);
   if (

@@ -2,6 +2,8 @@ import { useState, useRef, useLayoutEffect } from "react";
 import { useForm } from "react-hook-form";
 import {
   categories,
+  categoryOptions,
+  type Label,
   parseAmount,
   StaleEntry,
   type Change,
@@ -14,13 +16,21 @@ import { Trash2 } from "lucide-react";
 
 interface Props {
   group: Group;
+  labels: Label[];
   wallets: Account[];
   original: Entry | null;
   onSaved: (entries: Book, action: Change["type"]) => void;
   onClose: () => void;
 }
 
-export function Editor({ group, wallets, original, onSaved, onClose }: Props) {
+export function Editor({
+  group,
+  labels,
+  wallets,
+  original,
+  onSaved,
+  onClose,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<keyof typeof categories | "transfer">(
@@ -39,6 +49,10 @@ export function Editor({ group, wallets, original, onSaved, onClose }: Props) {
   const [to, setTo] = useState(
     original?.to ?? wallets.find((a) => a.id !== accountId)?.id,
   );
+  const [custom, setCustom] = useState("");
+  const [note, setNote] = useState(original?.note ?? "");
+  const options =
+    kind === "transfer" ? [] : categoryOptions(labels, group, kind);
   const [pending, setPending] = useState(false);
   const {
     register,
@@ -62,7 +76,11 @@ export function Editor({ group, wallets, original, onSaved, onClose }: Props) {
     setPending(true);
     let entries;
     try {
-      entries = await saveChange(change);
+      const newLabel =
+        kind !== "transfer" && !category && change.type !== "delete"
+          ? { group, kind, name: custom.trim() }
+          : undefined;
+      entries = await saveChange({ ...change, newLabel });
     } catch (error) {
       setPending(false);
       setError("root", {
@@ -93,9 +111,20 @@ export function Editor({ group, wallets, original, onSaved, onClose }: Props) {
       setError("root", { message: "Выбери второй счёт для перевода." });
       return;
     }
+    if (kind !== "transfer" && !category) {
+      if (!custom.trim())
+        return setError("root", { message: "Введи название категории." });
+      if (
+        [...options, "Перевод"].some(
+          (label) => label.toLowerCase() === custom.trim().toLowerCase(),
+        )
+      )
+        return setError("root", { message: "Такое название уже занято." });
+    }
     const fields = {
+      note: note.trim() || undefined,
       amount: kind === "income" ? cents : -cents,
-      category: kind === "transfer" ? "Перевод" : category,
+      category: kind === "transfer" ? "Перевод" : category || custom.trim(),
       accountId,
       to: kind === "transfer" ? to : undefined,
     };
@@ -223,12 +252,35 @@ export function Editor({ group, wallets, original, onSaved, onClose }: Props) {
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >
-              {categories[kind].map((label) => (
+              {options.map((label) => (
                 <option key={label}>{label}</option>
               ))}
+              <option value="">＋ Своя категория</option>
             </select>
           </label>
         )}
+        {kind !== "transfer" && !category && (
+          <label>
+            Новая категория
+            <input
+              id="new-category"
+              maxLength={32}
+              placeholder="Например, Спорт"
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+          </label>
+        )}
+        <label>
+          Комментарий
+          <input
+            id="note"
+            maxLength={120}
+            placeholder="Необязательно"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </label>
         <p role="alert" id="error">
           {errors.amount?.message ?? errors.root?.message}
         </p>

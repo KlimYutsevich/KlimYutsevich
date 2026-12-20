@@ -48,6 +48,42 @@ export function primary(group: Group) {
   return "primary-" + group;
 }
 
+const labelSchema = z
+  .object({
+    name: z.string().trim().min(1).max(32),
+    group: groupSchema,
+    kind: z.enum(["expense", "income"]),
+  })
+  .refine(
+    ({ name, kind }) =>
+      ![...categories[kind], "Перевод"].some(
+        (label) => label.toLowerCase() === name.toLowerCase(),
+      ),
+  );
+export type Label = z.infer<typeof labelSchema>;
+export const labelsSchema = z
+  .array(labelSchema)
+  .refine(
+    (items) =>
+      new Set(
+        items.map((item) =>
+          [item.group, item.kind, item.name.toLowerCase()].join(":"),
+        ),
+      ).size === items.length,
+  );
+export function categoryOptions(
+  labels: Label[],
+  group: Group,
+  kind: Label["kind"],
+) {
+  return [
+    ...categories[kind],
+    ...labels
+      .filter((item) => item.group === group && item.kind === kind)
+      .map((item) => item.name),
+  ];
+}
+
 const entrySchema = z
   .object({
     id: z.string().min(1).optional(),
@@ -56,14 +92,13 @@ const entrySchema = z
     to: z.string().min(1).optional(),
     amount: z.int().refine((value) => value !== 0),
     time: z.int().refine((time) => Number.isFinite(new Date(time).getTime())),
-    category: z.string(),
+    category: z.string().min(1).max(32),
+    note: z.string().trim().max(120).optional(),
   })
   .refine((row) =>
     row.to
       ? row.amount < 0 && row.to !== row.accountId && row.category === "Перевод"
-      : categories[row.amount > 0 ? "income" : "expense"].includes(
-          row.category,
-        ),
+      : row.category !== "Перевод",
   );
 
 export type Entry = z.infer<typeof entrySchema> & {
@@ -72,8 +107,19 @@ export type Entry = z.infer<typeof entrySchema> & {
 };
 export type Group = z.infer<typeof groupSchema>;
 
+function validateCategory(row: Entry, labels: Label[]) {
+  if (
+    !row.to &&
+    !categoryOptions(
+      labels,
+      row.group,
+      row.amount > 0 ? "income" : "expense",
+    ).includes(row.category)
+  )
+    throw new Error("Unknown category");
+}
 const ledger = z.array(entrySchema);
-export function readEntries(raw: string | null): Entry[] {
+export function readEntries(raw: string | null, labels: Label[] = []): Entry[] {
   // Legacy arrays have no IDs. Equal amounts and timestamps are valid.
   const entries = ledger.parse(JSON.parse(raw ?? "[]")).map((row, i) => ({
     ...row,
@@ -82,25 +128,32 @@ export function readEntries(raw: string | null): Entry[] {
   }));
   if (new Set(entries.map((row) => row.id)).size !== entries.length)
     throw new Error("Duplicate entry id");
+  for (const entry of entries) validateCategory(entry, labels);
   return entries;
 }
 
-export type Change =
+export type Change = (
   | { type: "add"; entry: Entry }
   | {
       type: "edit";
       original: Entry;
-      fields: Pick<Entry, "amount" | "category" | "accountId" | "to">;
+      fields: Pick<Entry, "amount" | "category" | "accountId" | "to" | "note">;
     }
-  | { type: "delete"; original: Entry };
+  | { type: "delete"; original: Entry }
+) & { newLabel?: Label };
 
 export class StaleEntry extends Error {}
 
-export function changeEntries(entries: Entry[], change: Change): Entry[] {
+export function changeEntries(
+  entries: Entry[],
+  change: Change,
+  labels: Label[] = [],
+): Entry[] {
   if (change.type === "add") {
     if (entries.some((row) => row.id === change.entry.id))
       throw new StaleEntry();
     entrySchema.parse(change.entry);
+    validateCategory(change.entry, labels);
     return [change.entry, ...entries];
   }
   const old = change.original;
@@ -109,6 +162,7 @@ export function changeEntries(entries: Entry[], change: Change): Entry[] {
   if (
     !current ||
     current.group !== old.group ||
+    current.note !== old.note ||
     current.time !== old.time ||
     current.accountId !== old.accountId ||
     current.to !== old.to ||
@@ -120,7 +174,10 @@ export function changeEntries(entries: Entry[], change: Change): Entry[] {
     return entries.filter((row) => row.id !== old.id);
   const { amount, category, accountId, to } = change.fields;
   const next = { ...current, amount, category, accountId, to };
+  if (change.fields.note) next.note = change.fields.note;
+  else delete next.note;
   if (!to) delete next.to;
+  validateCategory(next, labels);
   entrySchema.parse(next);
   return entries.map((row) => (row.id === old.id ? next : row));
 }

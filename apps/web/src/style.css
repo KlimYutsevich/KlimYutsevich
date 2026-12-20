@@ -107,3 +107,8 @@ li { position: relative; scroll-margin-bottom: calc(100px + var(--safe)) }
   .chevron { margin-left: -2px }
   dialog { padding: 16px 14px calc(8px + var(--safe)) }
 }
+#new-category, #note, #query { font-size: 16px }
+#filters { padding: 0 10px; margin-right: auto; margin-left: 4px }
+.filters { background: white; padding: 6px 14px; border-radius: 20px; margin-bottom: 10px }
+.filters .heading { margin: 0 4px; font-size: 14px; color: #526179 }
+li b { flex-shrink: 0; max-width: 46% }

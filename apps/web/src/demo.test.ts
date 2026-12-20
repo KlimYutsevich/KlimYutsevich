@@ -87,3 +87,31 @@ test("Старая запись получает основной счёт св�
   expect(() => readBook('{"version":3}')).toThrow();
   expect(() => readBook(JSON.stringify({ ...book, accounts: [] }))).toThrow();
 });
+
+test("Пользовательская категория привязана к бюджету и направлению операции", () => {
+  const newLabel = { name: "Спорт", kind: "expense", group: "family" } as const;
+  const entry: Entry = {
+    id: "y",
+    group: "family",
+    accountId: primary("family"),
+    time: 100,
+    amount: -1200,
+    category: "Спорт",
+    note: "Бассейн",
+  };
+  const next = apply(book, { type: "add", entry, newLabel });
+  expect(readBook(JSON.stringify(next)).entries[0]).toEqual(entry);
+  expect(() =>
+    apply(book, { type: "add", entry: { ...entry, amount: 200 }, newLabel }),
+  ).toThrow();
+  expect(() =>
+    apply(book, {
+      type: "add",
+      entry: { ...entry, accountId: "cash", group: "personal" },
+      newLabel,
+    }),
+  ).toThrow();
+  expect(() =>
+    apply(next, { type: "add", entry: { ...entry, id: "z" }, newLabel }),
+  ).toThrow();
+});

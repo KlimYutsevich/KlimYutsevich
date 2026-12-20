@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
+  SlidersHorizontal,
   ArrowLeftRight,
   ArrowUpRight,
   Coffee,
@@ -86,7 +87,7 @@ function Header({ earned }: { earned: boolean }) {
 }
 
 function History({
-  rows,
+  rows: all,
   masked,
   onEdit,
   wallets,
@@ -98,20 +99,114 @@ function History({
 }) {
   const names = new Map(wallets.map((a) => [a.id, a.name]));
   const [expanded, setExpanded] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [accountFilter, setAccountFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const rows = filtering
+    ? all.filter((row) => {
+        if (categoryFilter && row.category !== categoryFilter) return false;
+        if (
+          accountFilter &&
+          row.accountId !== accountFilter &&
+          row.to !== accountFilter
+        )
+          return false;
+        return [
+          row.category,
+          row.time !== null ? row.note : "",
+          names.get(row.accountId),
+          row.to && names.get(row.to),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase());
+      })
+    : all;
   return (
     <section>
       <div className="heading">
         <h2>Операции</h2>
+        <button
+          id="filters"
+          className="text-button"
+          aria-label="Фильтры"
+          aria-expanded={filtering}
+          onClick={() => setFiltering(!filtering)}
+        >
+          <SlidersHorizontal size={18} />
+          {filtering ? "Закрыть" : ""}
+        </button>
         {rows.length > 4 && (
           <button id="more" onClick={() => setExpanded(!expanded)}>
             {expanded ? "Свернуть" : "Все (" + rows.length + ")"}
           </button>
         )}
       </div>
+      {filtering && (
+        <div className="filters">
+          <input
+            id="query"
+            aria-label="Поиск операций"
+            type="search"
+            placeholder="Категория, счёт или комментарий"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            id="category-filter"
+            aria-label="Категория"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="">Все категории</option>
+            {[
+              ...new Set(
+                [...all.map((row) => row.category), categoryFilter].filter(
+                  Boolean,
+                ),
+              ),
+            ].map((label) => (
+              <option key={label}>{label}</option>
+            ))}
+          </select>
+          {wallets.length > 1 && (
+            <select
+              id="account-filter"
+              aria-label="Счёт"
+              value={accountFilter}
+              onChange={(e) => setAccountFilter(e.target.value)}
+            >
+              <option value="">Все счета</option>
+              {wallets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="heading">
+            <span>Найдено · {rows.length}</span>
+            <button
+              className="text-button"
+              onClick={() => {
+                setCategoryFilter("");
+                setSearch("");
+                setAccountFilter("");
+              }}
+            >
+              Сбросить
+            </button>
+          </div>
+        </div>
+      )}
+      {!rows.length && <p className="helper">По этим условиям операций нет.</p>}
       <ul id="rows">
         {(expanded ? rows : rows.slice(0, 4)).map((row, index) => {
           const { amount, category, time } = row;
-          const Icon = icons[category] ?? Ellipsis;
+          const Icon = Object.hasOwn(icons, category)
+            ? icons[category]
+            : Ellipsis;
           const caption =
             time === null
               ? "Пример"
@@ -139,6 +234,9 @@ function History({
               </i>
               <div>
                 <span>{category}</span>
+                {row.time !== null && row.note && !masked && (
+                  <small>{row.note}</small>
+                )}
                 <small>
                   {row.to
                     ? names.get(row.accountId) + " → " + names.get(row.to)
@@ -168,7 +266,7 @@ function History({
 export default function App() {
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
-  const [{ entries, accounts, blocked }, setDemo] = useState(loadDemo);
+  const [{ entries, accounts, labels, blocked }, setDemo] = useState(loadDemo);
   const [toast, setToast] = useState("");
   const [editing, setEditing] = useState<Entry | null | undefined>(undefined);
   useEffect(() => {
@@ -286,6 +384,7 @@ export default function App() {
       </footer>
       {editing !== undefined && (
         <Editor
+          labels={labels}
           group={group}
           wallets={wallets}
           original={editing}
