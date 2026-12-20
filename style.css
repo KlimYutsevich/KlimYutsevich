@@ -1,0 +1,76 @@
+:root {
+  font: 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: #141d31;
+  background: #f5f6fa;
+  --blue: #185bea;
+  --green: #07805b;
+  --safe: max(14px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+}
+* { box-sizing: border-box }
+body, h1, h2, p, ul { margin: 0 }
+button, input, select { font: inherit; color: inherit; border: 0; border-radius: 12px }
+button { background: transparent; padding: 0; cursor: pointer; touch-action: manipulation; font-weight: 600 }
+button:active { transform: scale(.98) }
+button:disabled { opacity: .5 }
+main { width: min(100%, 520px); margin: auto; padding: max(16px, env(safe-area-inset-top)) 16px calc(92px + var(--safe)) }
+header, .heading, li, .label, .primary { display: flex; align-items: center }
+header { gap: 9px; margin: 0 2px 18px }
+strong { font-size: 23px; letter-spacing: -.9px }
+header small { color: #515f74; font-weight: 600; background: #e7ebf3; padding: 4px 8px; border-radius: 8px }
+#award, .close, #eye, i, #medal { display: grid; place-items: center }
+#award, .close { margin-left: auto; width: 42px; height: 42px; border-radius: 50%; background: white }
+#award { color: #57677e; position: relative }
+#award.earned, #medal { color: #b66a00; background: #ffefc7 }
+.earned:after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--blue); position: absolute; right: 0; top: 0 }
+.switch, .stats { display: grid; grid-template-columns: repeat(2, 1fr) }
+.switch { background: #e7eaf1; padding: 4px; border-radius: 15px; margin-bottom: 16px }
+.switch button { font-size: 14px; height: 38px; color: #526179 }
+[aria-pressed=true] { background: white; box-shadow: 0 2px 5px #172f5414; color: #162039 !important }
+.hero {
+  border-radius: 26px; padding: 14px; background: url(peaks.svg) bottom center / 100% 83% no-repeat,
+    linear-gradient(110deg, #ecf5ff, #d6ebff 65%, #b8ddff);
+}
+.label { padding-left: 7px; color: #425676; font-weight: 500; font-size: 15px }
+#eye { width: 42px; height: 38px }
+#eye svg { width: 19px }
+h1 { margin: 0 7px 53px; font-size: clamp(29px, 8.6vw, 41px); letter-spacing: -.05em; overflow-wrap: anywhere }
+.stats { background: #ffffffef; padding: 14px 0; border-radius: 18px; font-size: 13px; color: #53617a }
+.stats div { padding: 0 clamp(10px, 4vw, 22px); min-width: 0 }
+.stats div + div { border-left: 1px solid #dfe5ef }
+.stats span { display: inline-block; font-size: 15px; font-weight: bold; text-align: center; border-radius: 50%; width: 21px; line-height: 21px; margin-right: 6px }
+.in { color: var(--green); background: #cff6e9 }
+.out { color: #cf3857; background: #ffe3e9 }
+.stats b { display: block; font-size: clamp(15px, 4.5vw, 20px); margin-top: 6px; color: #152038; overflow-wrap: anywhere }
+#notice { color: #606e84; font-size: 12px; line-height: 1.4; margin: 10px 6px 16px }
+.heading { justify-content: space-between; min-height: 40px; margin: 0 3px 6px }
+h2 { font-size: 21px; letter-spacing: -.6px }
+#more { color: var(--blue); font-size: 14px; height: 40px }
+ul { padding: 0 15px; background: white; border-radius: 23px }
+li { padding: 13px 0; gap: 12px; font-size: 15px; font-weight: 500 }
+li + li { border-top: 1px solid #eff1f6 }
+i { width: 42px; height: 42px; border-radius: 15px; color: var(--blue); background: #e5f0ff; flex-shrink: 0 }
+i[data-category="Кафе"] { color: #b65b12; background: #fff0dd }
+i[data-category="Продукты"] { color: #7541c7; background: #f1eaff }
+.positive b, .positive i { color: var(--green) }
+.positive i { background: #dcf8ef }
+li small { display: block; color: #6a7589; margin-top: 4px; font-size: 12px; font-weight: 400 }
+li b { margin-left: auto; overflow-wrap: anywhere; text-align: right }
+footer, #toast { position: fixed; left: 50%; transform: translateX(-50%); width: min(100%, 520px) }
+footer { bottom: 0; padding: 20px 16px var(--safe); background: linear-gradient(transparent, #f5f6fa 25%) }
+.primary { justify-content: center; gap: 7px; color: white; background: var(--blue); width: 100%; height: 55px; border-radius: 17px; box-shadow: 0 6px 14px #245dea22 }
+.primary span { font-size: 23px; font-weight: 400 }
+dialog { width: min(100%, 488px); margin: auto auto 0; border: 0; color: inherit; border-radius: 26px 26px 0 0; padding: 20px 20px calc(10px + var(--safe)); max-height: 95dvh }
+dialog::backdrop { background: #10264966 }
+dialog .heading { margin: 0 0 18px }
+.close { background: #f1f3f8; font-size: 24px; font-weight: 400 }
+label { display: block; font-weight: 500; font-size: 14px; margin: 18px 0 }
+input, select { display: block; width: 100%; margin-top: 8px; background: #f3f5fa; padding: 14px; font-size: 17px }
+input { font-size: 26px }
+#error { color: #b52e47; margin-bottom: 14px }
+#achievements { text-align: center; padding-bottom: 44px }
+#medal { width: 72px; height: 72px; border-radius: 50%; margin: 16px auto }
+#medal svg { width: 38px; height: 38px }
+#hint { margin: 12px auto; max-width: 290px }
+#toast:not(:empty) { bottom: calc(70px + var(--safe)); width: max-content; max-width: 94%; background: #19263f; color: white; padding: 12px 16px; border-radius: 14px; font-size: 14px; pointer-events: none }
+.stats svg { width: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; vertical-align: middle }
+h1.compact { font-size: clamp(20px, 5.6vw, 29px) }

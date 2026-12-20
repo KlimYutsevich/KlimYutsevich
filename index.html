@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ФинЛад · Личный и семейный бюджет</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    if (location.hash.includes('tgWebAppVersion=')) {
+      const sdk = document.createElement('script')
+      sdk.src = 'https://telegram.org/js/telegram-web-app.js'
+      sdk.onload = () => { window.Telegram?.WebApp.ready(); window.Telegram?.WebApp.expand() }
+      document.head.append(sdk)
+    }
+  </script>
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="11" fill="#2465f2"/>
+        <path d="M7 25 15 10h14l-3 5H18L12.5 25Z" fill="white"/>
+        <path d="M16 25 20 18h6l-4 7Z" fill="#9fe5ff"/>
+      </svg>
+      <strong>FinLad</strong>
+      <small>Демо</small>
+      <button id="award" aria-label="Достижения"></button>
+    </header>
+    <nav aria-label="Бюджет" class="switch">
+      <button data-group="personal" aria-pressed="true">Личное</button>
+      <button data-group="family" aria-pressed="false">Семья</button>
+    </nav>
+    <section class="hero">
+      <div class="label">Баланс <button id="eye" aria-label="Скрыть суммы"></button></div>
+      <h1 id="balance" aria-live="polite"></h1>
+      <div class="stats">
+        <div><span class="in"><svg viewBox="0 0 16 16"><path d="M12 4 4 12M4 5v7h7"/></svg></span>Доходы<b id="income"></b></div>
+        <div><span class="out"><svg viewBox="0 0 16 16"><path d="M4 12 12 4M5 4h7v7"/></svg></span>Расходы<b id="expense"></b></div>
+      </div>
+    </section>
+    <p id="notice">Демо хранится в этом браузере. Используй вымышленные суммы.</p>
+    <section>
+      <div class="heading"><h2>Операции</h2><button id="more" hidden>Все</button></div>
+      <ul id="rows"></ul>
+    </section>
+    <footer><button class="primary" id="add"><span aria-hidden="true">＋</span> Добавить операцию</button></footer>
+  </main>
+  <dialog id="editor" aria-labelledby="title">
+    <form id="form">
+      <div class="heading"><h2 id="title"></h2><button type="button" class="close" aria-label="Закрыть">×</button></div>
+      <div class="switch">
+        <button type="button" data-kind="expense">Расход</button>
+        <button type="button" data-kind="income">Доход</button>
+      </div>
+      <label>Сумма, ₽<input id="amount" inputmode="decimal" placeholder="0,00" required autofocus maxlength="12" autocomplete="off"></label>
+      <label>Категория<select id="category"></select></label>
+      <p role="alert" id="error"></p>
+      <button class="primary">Сохранить</button>
+    </form>
+  </dialog>
+  <dialog id="achievements" aria-labelledby="badge">
+    <div class="heading"><h2>Достижения</h2><button class="close" aria-label="Закрыть">×</button></div>
+    <div id="medal"></div><h2 id="badge">Первый шаг</h2><p id="hint"></p>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
