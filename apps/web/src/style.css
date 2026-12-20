@@ -86,3 +86,24 @@ li { position: relative; scroll-margin-bottom: calc(100px + var(--safe)) }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px }
 .actions button { background: #edf2fa; min-height: 46px }
 .actions .danger { color: white; background: #bf2542 }
+.text-button { display: inline-flex; gap: 4px; align-items: center; color: var(--blue); min-height: 42px; font-size: 14px }
+.wallets { background: white; border-radius: 20px; padding: 0 14px; margin-bottom: 14px }
+.wallet { display: flex; width: 100%; align-items: center; gap: 9px; font-size: 15px; padding: 13px 0; text-align: left; font-weight: 500; border-radius: 0 }
+.wallet + .wallet { border-top: 1px solid #eff1f6 }
+.wallet:disabled { opacity: 1 }
+.wallet i { width: 37px; height: 37px; border-radius: 13px }
+.wallet b { margin-left: auto; text-align: right }
+.wallet > svg { color: #78839a; flex-shrink: 0 }
+.wallet b, .wallet span, li div { overflow-wrap: anywhere; min-width: 0 }
+#account-name { font-size: 17px }
+.helper { font-size: 14px; line-height: 1.4; color: #526179; margin: 0 0 18px }
+[role=alert]:not(:empty) { color: #b52e47; margin-bottom: 14px }
+.kinds { grid-template-columns: repeat(3,1fr) }
+.kinds button { font-size: 13px }
+@media (max-width: 350px) {
+  .wallet, li { font-size: 13px; gap: 7px }
+  .wallets, ul { padding: 0 10px }
+  li i { width: 35px; height: 35px }
+  .chevron { margin-left: -2px }
+  dialog { padding: 16px 14px calc(8px + var(--safe)) }
+}

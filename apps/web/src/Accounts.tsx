@@ -1,0 +1,215 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  Banknote,
+  ChevronRight,
+  CreditCard,
+  PiggyBank,
+  Plus,
+  Wallet,
+} from "lucide-react";
+import {
+  parseAmount,
+  StaleEntry,
+  type Account,
+  type Group,
+} from "@finlad/finance";
+import { saveChange, groups, type Book } from "./demo";
+
+const icons = {
+  Карта: CreditCard,
+  Наличные: Banknote,
+  Накопления: PiggyBank,
+  Кошелёк: Wallet,
+};
+
+export function money(value: number, masked: boolean, currency = "RUB") {
+  if (masked) return "•••••";
+  return (value / 100).toLocaleString("ru-RU", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: value % 100 ? 2 : 0,
+  });
+}
+
+interface Props {
+  group: Group;
+  wallets: (Account & { balance: number })[];
+  masked: boolean;
+  blocked: boolean;
+  onSaved: (book: Book) => void;
+}
+
+export function Accounts(props: Props) {
+  const [selected, setSelected] = useState<Account | null>();
+  return (
+    <section aria-label="Счета">
+      <div className="heading">
+        <h2>Счета</h2>
+        <button
+          className="text-button"
+          id="new-account"
+          disabled={props.blocked}
+          onClick={() => setSelected(null)}
+        >
+          <Plus size={16} />
+          Добавить
+        </button>
+      </div>
+      <div className="wallets">
+        {props.wallets.map((a) => {
+          const Icon = icons[a.kind];
+          return (
+            <button
+              className="wallet"
+              key={a.id}
+              onClick={() => setSelected(a)}
+              disabled={props.blocked || props.masked}
+            >
+              <i>
+                <Icon size={20} />
+              </i>
+              <span>{a.name}</span>
+              <b>{money(a.balance, props.masked, a.currency)}</b>
+              <ChevronRight size={16} />
+            </button>
+          );
+        })}
+      </div>
+      {selected !== undefined && (
+        <AccountDialog
+          {...props}
+          account={selected}
+          close={() => setSelected(undefined)}
+        />
+      )}
+    </section>
+  );
+}
+
+function AccountDialog({
+  account,
+  group,
+  wallets,
+  onSaved,
+  close,
+}: Props & { account: Account | null; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const [name, setName] = useState(account?.name ?? "");
+  const [kind, setKind] = useState<Account["kind"]>(account?.kind ?? "Карта");
+  const [opening, setOpening] = useState(
+    account ? (account.opening / 100).toFixed(2).replace(".", ",") : "0",
+  );
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function save() {
+    const clean = name.trim();
+    if (!clean) return setError("Введи название счёта.");
+    if (
+      wallets.some(
+        (a) =>
+          a.id !== account?.id && a.name.toLowerCase() === clean.toLowerCase(),
+      )
+    )
+      return setError("Счёт с таким названием уже есть.");
+    const value = opening.trim();
+    const absolute = /^0+([.,]0{1,2})?$/.test(value)
+      ? 0
+      : parseAmount(value.replace(/^-/, ""));
+    if (absolute === null)
+      return setError("Введи начальный остаток с точностью до копейки.");
+    setPending(true);
+    try {
+      const book = await saveChange({
+        type: "account",
+        original: account,
+        account: {
+          id: account?.id ?? crypto.randomUUID(),
+          group,
+          kind,
+          name: clean,
+          opening: value.startsWith("-") ? -absolute : absolute,
+          currency: "RUB",
+        },
+      });
+      dialog.current?.close();
+      onSaved(book);
+    } catch (e) {
+      setError(
+        e instanceof StaleEntry
+          ? "Счёт изменился в другой вкладке. Открой его заново."
+          : "Не удалось сохранить счёт.",
+      );
+      setPending(false);
+    }
+  }
+  return (
+    <dialog
+      id="account-editor"
+      ref={dialog}
+      onClose={close}
+      aria-labelledby="account-title"
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="heading">
+          <h2 id="account-title">
+            {groups[group].name} · {account ? "Счёт" : "Новый счёт"}
+          </h2>
+          <button
+            type="button"
+            className="close"
+            aria-label="Закрыть"
+            onClick={() => dialog.current?.close()}
+          >
+            ×
+          </button>
+        </div>
+        <label>
+          Название
+          <input
+            id="account-name"
+            maxLength={32}
+            placeholder="Например, На отпуск"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          Тип счёта
+          <select
+            id="account-kind"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as Account["kind"])}
+          >
+            {Object.keys(icons).map((label) => (
+              <option key={label}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Начальный остаток, ₽
+          <input
+            id="opening"
+            inputMode="decimal"
+            value={opening}
+            onChange={(e) => setOpening(e.target.value)}
+          />
+        </label>
+        <p className="helper">
+          Остаток до первой операции. Не считается доходом или расходом.
+        </p>
+        <p role="alert">{error}</p>
+        <button className="primary" disabled={pending}>
+          Сохранить счёт
+        </button>
+      </form>
+    </dialog>
+  );
+}

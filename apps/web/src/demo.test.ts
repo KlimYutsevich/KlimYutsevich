@@ -6,12 +6,20 @@ test("Семейные записи меняют только семейный �
   const entries: Entry[] = [
     {
       id: "a",
+      accountId: "primary-family",
       group: "family",
       category: "Продукты",
       amount: -2551,
       time: 100,
     },
-    { id: "b", group: "family", category: "Подарок", amount: 30000, time: 200 },
+    {
+      id: "b",
+      accountId: "primary-family",
+      group: "family",
+      category: "Подарок",
+      amount: 30000,
+      time: 200,
+    },
   ];
   expect(overview("personal", entries)).toEqual(overview("personal", []));
   expect(overview("family", entries)).toMatchObject({
@@ -19,4 +27,63 @@ test("Семейные записи меняют только семейный �
     expense: 632551,
     balance: 4447449,
   });
+});
+
+import { apply, readBook } from "./demo";
+import { primary, type Account } from "@finlad/finance";
+
+const second: Account = {
+  id: "cash",
+  group: "personal",
+  name: "Касса",
+  opening: 5000,
+  kind: "Наличные",
+  currency: "RUB",
+};
+const book = apply(readBook(null), {
+  type: "account",
+  account: second,
+  original: null,
+});
+const transfer: Entry = {
+  id: "x",
+  group: "personal",
+  accountId: primary("personal"),
+  to: "cash",
+  time: 100,
+  amount: -1200,
+  category: "Перевод",
+};
+
+test("Один перевод меняет ровно два остатка и не учитывается как оборот", () => {
+  const next = apply(book, { type: "add", entry: transfer });
+  const view = overview("personal", next.entries, next.accounts);
+  expect(view.wallets.map((a) => a.balance)).toEqual([12512750, 6200]);
+  expect(view.balance).toBe(12518950);
+  expect([view.income, view.expense]).toEqual([8500000, 236050]);
+  expect(apply(next, { type: "delete", original: transfer })).toEqual(book);
+});
+
+test("Отклоняет чужие и несуществующие счета и перевод самому себе", () => {
+  for (const to of ["missing", primary("family"), primary("personal")]) {
+    expect(() =>
+      apply(book, { type: "add", entry: { ...transfer, to } }),
+    ).toThrow();
+  }
+  expect(() =>
+    apply(book, {
+      type: "add",
+      entry: { ...transfer, accountId: primary("family") },
+    }),
+  ).toThrow();
+});
+
+test("Старая запись получает основной счёт своего пространства, новый формат переживает перезагрузку", () => {
+  const legacy = readBook(
+    '[{"group":"family","category":"Продукты","amount":-600,"time":100}]',
+  );
+  expect(legacy.entries[0].accountId).toBe(primary("family"));
+  expect(readBook(JSON.stringify(legacy))).toEqual(legacy);
+  expect(() => readBook('{"version":3}')).toThrow();
+  expect(() => readBook(JSON.stringify({ ...book, accounts: [] }))).toThrow();
 });

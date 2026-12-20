@@ -34,26 +34,50 @@ export function summarize(
   return { income, expense, balance };
 }
 
+const groupSchema = z.enum(["personal", "family"]);
+export const accountSchema = z.object({
+  id: z.string().min(1),
+  group: groupSchema,
+  name: z.string().trim().min(1).max(32),
+  kind: z.enum(["Карта", "Наличные", "Накопления", "Кошелёк"]),
+  opening: z.int(),
+  currency: z.literal("RUB"),
+});
+export type Account = z.infer<typeof accountSchema>;
+export function primary(group: Group) {
+  return "primary-" + group;
+}
+
 const entrySchema = z
   .object({
     id: z.string().min(1).optional(),
-    group: z.enum(["personal", "family"]),
+    group: groupSchema,
+    accountId: z.string().min(1).optional(),
+    to: z.string().min(1).optional(),
     amount: z.int().refine((value) => value !== 0),
     time: z.int().refine((time) => Number.isFinite(new Date(time).getTime())),
     category: z.string(),
   })
   .refine((row) =>
-    categories[row.amount > 0 ? "income" : "expense"].includes(row.category),
+    row.to
+      ? row.amount < 0 && row.to !== row.accountId && row.category === "Перевод"
+      : categories[row.amount > 0 ? "income" : "expense"].includes(
+          row.category,
+        ),
   );
 
-export type Entry = z.infer<typeof entrySchema> & { id: string };
-export type Group = Entry["group"];
+export type Entry = z.infer<typeof entrySchema> & {
+  id: string;
+  accountId: string;
+};
+export type Group = z.infer<typeof groupSchema>;
 
 const ledger = z.array(entrySchema);
 export function readEntries(raw: string | null): Entry[] {
   // Legacy arrays have no IDs. Equal amounts and timestamps are valid.
   const entries = ledger.parse(JSON.parse(raw ?? "[]")).map((row, i) => ({
     ...row,
+    accountId: row.accountId ?? primary(row.group),
     id: row.id ?? `legacy-${i}`,
   }));
   if (new Set(entries.map((row) => row.id)).size !== entries.length)
@@ -66,7 +90,7 @@ export type Change =
   | {
       type: "edit";
       original: Entry;
-      fields: Pick<Entry, "amount" | "category">;
+      fields: Pick<Entry, "amount" | "category" | "accountId" | "to">;
     }
   | { type: "delete"; original: Entry };
 
@@ -86,14 +110,60 @@ export function changeEntries(entries: Entry[], change: Change): Entry[] {
     !current ||
     current.group !== old.group ||
     current.time !== old.time ||
+    current.accountId !== old.accountId ||
+    current.to !== old.to ||
     current.amount !== old.amount ||
     current.category !== old.category
   )
     throw new StaleEntry();
   if (change.type === "delete")
     return entries.filter((row) => row.id !== old.id);
-  const { amount, category } = change.fields;
-  const next = { ...current, amount, category };
+  const { amount, category, accountId, to } = change.fields;
+  const next = { ...current, amount, category, accountId, to };
+  if (!to) delete next.to;
   entrySchema.parse(next);
   return entries.map((row) => (row.id === old.id ? next : row));
+}
+
+export const accountListSchema = z
+  .array(accountSchema)
+  .refine(
+    (accounts) =>
+      new Set(accounts.map((item) => item.id)).size === accounts.length &&
+      new Set(
+        accounts.map(
+          (item) => item.group + ":" + item.name.toLocaleLowerCase("ru"),
+        ),
+      ).size === accounts.length,
+  );
+
+export type Posting = Pick<Entry, "accountId" | "amount" | "to">;
+export function balances(accounts: Account[], postings: Posting[]) {
+  // A transfer is one record with two legs. Never persist derived balances.
+  const totals = new Map(accounts.map((a) => [a.id, BigInt(a.opening)]));
+  const activity: Posting[] = [];
+  for (const row of postings) {
+    const from = totals.get(row.accountId);
+    if (from === undefined || !Number.isSafeInteger(row.amount))
+      throw new Error("Invalid posting");
+    totals.set(row.accountId, from + BigInt(row.amount));
+    if (row.to === undefined) {
+      activity.push(row);
+      continue;
+    }
+    const target = totals.get(row.to);
+    if (target === undefined || row.accountId === row.to || row.amount >= 0)
+      throw new Error("Invalid transfer");
+    totals.set(row.to, target - BigInt(row.amount));
+  }
+  const wallets = accounts.map((account) => ({
+    ...account,
+    balance: Number(totals.get(account.id)),
+  }));
+  if (wallets.some((a) => !Number.isSafeInteger(a.balance)))
+    throw new RangeError();
+  const opening = Number(
+    accounts.reduce((sum, a) => sum + BigInt(a.opening), 0n),
+  );
+  return { wallets, ...summarize(opening, activity) };
 }

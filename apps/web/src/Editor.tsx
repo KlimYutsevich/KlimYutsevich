@@ -5,27 +5,39 @@ import {
   parseAmount,
   StaleEntry,
   type Change,
+  type Account,
   type Entry,
   type Group,
 } from "@finlad/finance";
-import { groups, saveChange } from "./demo";
+import { groups, saveChange, type Book } from "./demo";
 import { Trash2 } from "lucide-react";
 
 interface Props {
   group: Group;
+  wallets: Account[];
   original: Entry | null;
-  onSaved: (entries: Entry[], action: Change["type"]) => void;
+  onSaved: (entries: Book, action: Change["type"]) => void;
   onClose: () => void;
 }
 
-export function Editor({ group, original, onSaved, onClose }: Props) {
+export function Editor({ group, wallets, original, onSaved, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
-  const [kind, setKind] = useState<keyof typeof categories>(
-    original && original.amount > 0 ? "income" : "expense",
+  const [kind, setKind] = useState<keyof typeof categories | "transfer">(
+    original?.to
+      ? "transfer"
+      : original && original.amount > 0
+        ? "income"
+        : "expense",
   );
   const [category, setCategory] = useState(
-    original?.category ?? categories[kind][0],
+    original?.category ?? categories.expense[0],
+  );
+  const [accountId, setAccountId] = useState(
+    original?.accountId ?? wallets[0].id,
+  );
+  const [to, setTo] = useState(
+    original?.to ?? wallets.find((a) => a.id !== accountId)?.id,
   );
   const [pending, setPending] = useState(false);
   const {
@@ -77,7 +89,16 @@ export function Editor({ group, original, onSaved, onClose }: Props) {
       );
       return;
     }
-    const fields = { amount: kind === "expense" ? -cents : cents, category };
+    if (kind === "transfer" && (!to || to === accountId)) {
+      setError("root", { message: "Выбери второй счёт для перевода." });
+      return;
+    }
+    const fields = {
+      amount: kind === "income" ? cents : -cents,
+      category: kind === "transfer" ? "Перевод" : category,
+      accountId,
+      to: kind === "transfer" ? to : undefined,
+    };
     return commit(
       original
         ? { type: "edit", original, fields }
@@ -116,8 +137,8 @@ export function Editor({ group, original, onSaved, onClose }: Props) {
             ×
           </button>
         </div>
-        <div className="switch">
-          {(["expense", "income"] as const).map((type) => (
+        <div className="switch kinds">
+          {(["expense", "income", "transfer"] as const).map((type) => (
             <button
               key={type}
               type="button"
@@ -126,11 +147,15 @@ export function Editor({ group, original, onSaved, onClose }: Props) {
               onClick={() => {
                 if (type !== kind) {
                   setKind(type);
-                  setCategory(categories[type][0]);
+                  if (type !== "transfer") setCategory(categories[type][0]);
                 }
               }}
             >
-              {type === "expense" ? "Расход" : "Доход"}
+              {type === "expense"
+                ? "Расход"
+                : type === "income"
+                  ? "Доход"
+                  : "Перевод"}
             </button>
           ))}
         </div>
@@ -147,22 +172,70 @@ export function Editor({ group, original, onSaved, onClose }: Props) {
             {...register("amount")}
           />
         </label>
-        <label>
-          Категория
-          <select
-            id="category"
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-          >
-            {categories[kind].map((label) => (
-              <option key={label}>{label}</option>
-            ))}
-          </select>
-        </label>
+        {wallets.length > 1 && (
+          <label>
+            {kind === "transfer" ? "Откуда" : "Счёт"}
+            <select
+              id="account"
+              value={accountId}
+              onChange={(event) => {
+                const id = event.target.value;
+                if (id === to) setTo(accountId);
+                setAccountId(id);
+              }}
+            >
+              {wallets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "transfer" ? (
+          wallets.length < 2 ? (
+            <p className="helper">
+              Добавь второй счёт на главном экране, чтобы перевести деньги.
+            </p>
+          ) : (
+            <label>
+              Куда
+              <select
+                id="target"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              >
+                {wallets
+                  .filter((a) => a.id !== accountId)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )
+        ) : (
+          <label>
+            Категория
+            <select
+              id="category"
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+            >
+              {categories[kind].map((label) => (
+                <option key={label}>{label}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <p role="alert" id="error">
           {errors.amount?.message ?? errors.root?.message}
         </p>
-        <button className="primary" disabled={pending}>
+        <button
+          className="primary"
+          disabled={pending || (kind === "transfer" && wallets.length < 2)}
+        >
           Сохранить
         </button>
         {original && (

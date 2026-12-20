@@ -67,7 +67,7 @@ test("Исправление сохраняет дату, пространств
   const edit = {
     type: "edit",
     original: twins[1],
-    fields: { amount: 450, category: "Подарок" },
+    fields: { accountId: twins[1].accountId, amount: 450, category: "Подарок" },
   } as const;
   const updated = changeEntries(twins, edit);
   assert.deepEqual(updated, [twins[0], { ...twins[1], ...edit.fields }]);
@@ -85,6 +85,9 @@ test("Исправление сохраняет дату, пространств
     StaleEntry,
   );
   assert.throws(() =>
-    changeEntries(twins, { ...edit, fields: { amount: 10, category: "Кафе" } }),
+    changeEntries(twins, {
+      ...edit,
+      fields: { accountId: twins[1].accountId, amount: 10, category: "Кафе" },
+    }),
   );
 });

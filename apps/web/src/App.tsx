@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
+  ArrowLeftRight,
   ArrowUpRight,
   Coffee,
   Car,
@@ -15,8 +16,16 @@ import {
   Ellipsis,
   type LucideIcon,
 } from "lucide-react";
-import type { Entry, Group, Change } from "@finlad/finance";
-import { groups, loadDemo, overview, key } from "./demo";
+import type { Entry, Group, Account } from "@finlad/finance";
+import {
+  groups,
+  loadDemo,
+  overview,
+  key,
+  type Book,
+  type Action,
+} from "./demo";
+import { Accounts, money } from "./Accounts";
 import { Editor } from "./Editor";
 
 const icons: Record<string, LucideIcon> = {
@@ -27,16 +36,8 @@ const icons: Record<string, LucideIcon> = {
   Транспорт: Car,
   Подарок: Gift,
   Другое: Ellipsis,
+  Перевод: ArrowLeftRight,
 };
-
-function money(value: number, masked: boolean) {
-  if (masked) return "•••••";
-  return (value / 100).toLocaleString("ru-RU", {
-    style: "currency",
-    currency: "RUB",
-    minimumFractionDigits: value % 100 ? 2 : 0,
-  });
-}
 
 function Header({ earned }: { earned: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -88,11 +89,14 @@ function History({
   rows,
   masked,
   onEdit,
+  wallets,
 }: {
   onEdit: (row: Entry) => void;
+  wallets: Account[];
   rows: ReturnType<typeof overview>["rows"];
   masked: boolean;
 }) {
+  const names = new Map(wallets.map((a) => [a.id, a.name]));
   const [expanded, setExpanded] = useState(false);
   return (
     <section>
@@ -135,10 +139,17 @@ function History({
               </i>
               <div>
                 <span>{category}</span>
+                <small>
+                  {row.to
+                    ? names.get(row.accountId) + " → " + names.get(row.to)
+                    : wallets.length > 1
+                      ? names.get(row.accountId)
+                      : null}
+                </small>
                 <small>{caption}</small>
               </div>
               <b>
-                {masked ? "" : amount > 0 ? "+" : "−"}
+                {masked || row.to ? "" : amount > 0 ? "+" : "−"}
                 {money(Math.abs(amount), masked)}
               </b>
               {row.time !== null && !masked && (
@@ -157,7 +168,7 @@ function History({
 export default function App() {
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
-  const [{ entries, blocked }, setDemo] = useState(loadDemo);
+  const [{ entries, accounts, blocked }, setDemo] = useState(loadDemo);
   const [toast, setToast] = useState("");
   const [editing, setEditing] = useState<Entry | null | undefined>(undefined);
   useEffect(() => {
@@ -167,7 +178,11 @@ export default function App() {
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
-  const { rows, balance, income, expense } = overview(group, entries);
+  const { rows, balance, income, expense, wallets } = overview(
+    group,
+    entries,
+    accounts,
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -175,16 +190,18 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast, entries]);
 
-  function onSaved(next: Entry[], action: Change["type"]) {
-    setDemo({ entries: next, blocked: false });
+  function onSaved(next: Book, action: Action["type"]) {
+    setDemo({ ...next, blocked: false });
     setToast(
-      action === "delete"
-        ? "Операция удалена"
-        : action === "edit"
-          ? "Изменения сохранены"
-          : next.length === 1
-            ? "Получено достижение «Первый шаг»"
-            : "Операция сохранена",
+      action === "account"
+        ? "Счёт сохранён"
+        : action === "delete"
+          ? "Операция удалена"
+          : action === "edit"
+            ? "Изменения сохранены"
+            : next.entries.length === 1
+              ? "Получено достижение «Первый шаг»"
+              : "Операция сохранена",
     );
     window.Telegram?.WebApp.HapticFeedback?.notificationOccurred("success");
   }
@@ -242,7 +259,21 @@ export default function App() {
           ? "Не удалось прочитать демо. Показаны примеры. Запись отключена."
           : "Демо хранится в этом браузере. Используй вымышленные суммы."}
       </p>
-      <History onEdit={setEditing} key={group} rows={rows} masked={masked} />
+      <Accounts
+        key={"accounts-" + group}
+        group={group}
+        wallets={wallets}
+        masked={masked}
+        blocked={blocked}
+        onSaved={(book) => onSaved(book, "account")}
+      />
+      <History
+        wallets={wallets}
+        onEdit={setEditing}
+        key={group}
+        rows={rows}
+        masked={masked}
+      />
       <footer>
         <button
           className="primary"
@@ -256,6 +287,7 @@ export default function App() {
       {editing !== undefined && (
         <Editor
           group={group}
+          wallets={wallets}
           original={editing}
           onClose={() => setEditing(undefined)}
           onSaved={onSaved}

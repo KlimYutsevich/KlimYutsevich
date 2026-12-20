@@ -2,7 +2,11 @@ import {
   readEntries,
   changeEntries,
   type Change,
-  summarize,
+  primary,
+  balances,
+  accountListSchema,
+  type Account,
+  StaleEntry,
   type Group,
   type Entry,
 } from "@finlad/finance";
@@ -31,33 +35,96 @@ export const groups = {
 
 export const key = "finlad.demo.v1";
 
+const defaults: Account[] = (["personal", "family"] as const).map((group) => ({
+  id: primary(group),
+  group,
+  name: group === "personal" ? "Основная карта" : "Общая карта",
+  kind: "Карта",
+  opening: groups[group].opening,
+  currency: "RUB",
+}));
+
+export type Book = { version: 2; entries: Entry[]; accounts: Account[] };
+export type Action =
+  Change | { type: "account"; account: Account; original: Account | null };
+
+export function overview(group: Group, entries: Entry[], accounts = defaults) {
+  const local = accounts.filter((a) => a.group === group);
+  const rows = [
+    ...entries.filter((entry) => entry.group === group),
+    ...groups[group].examples.map(([category, amount]) => ({
+      category,
+      amount,
+      time: null,
+      accountId: primary(group),
+      to: undefined,
+    })),
+  ];
+  return { rows, ...balances(local, rows) };
+}
+
+function check(book: Book) {
+  for (const group of ["personal", "family"] as const)
+    overview(group, book.entries, book.accounts);
+  return book;
+}
+
+export function readBook(raw: string | null): Book {
+  const value: unknown = JSON.parse(raw ?? "[]");
+  if (Array.isArray(value))
+    return check({ version: 2, entries: readEntries(raw), accounts: defaults });
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("version" in value) ||
+    value.version !== 2 ||
+    !("entries" in value) ||
+    !("accounts" in value)
+  )
+    throw new Error("Unknown demo version");
+  return check({
+    version: 2,
+    entries: readEntries(JSON.stringify(value.entries)),
+    accounts: accountListSchema.parse(value.accounts),
+  });
+}
+
 export function loadDemo() {
   try {
-    const entries = readEntries(localStorage.getItem(key));
-    for (const group of ["personal", "family"] as const)
-      overview(group, entries);
-    return { entries, blocked: false };
+    return { ...readBook(localStorage.getItem(key)), blocked: false };
   } catch {
-    return { entries: [], blocked: true };
+    return { ...readBook(null), blocked: true };
   }
 }
 
-export function overview(group: Group, entries: Entry[]) {
-  const { opening, examples } = groups[group];
-  const rows = [
-    ...entries.filter((entry) => entry.group === group),
-    ...examples.map(([category, amount]) => ({ category, amount, time: null })),
-  ];
-  return { rows, ...summarize(opening, rows) };
+export function apply(book: Book, action: Action): Book {
+  if (action.type !== "account")
+    return check({ ...book, entries: changeEntries(book.entries, action) });
+  const { account, original } = action;
+  const current = book.accounts.find((a) => a.id === account.id);
+  if (
+    original &&
+    (!current ||
+      original.id !== account.id ||
+      current.group !== account.group ||
+      current.name !== original.name ||
+      current.kind !== original.kind ||
+      current.opening !== original.opening ||
+      current.currency !== account.currency)
+  )
+    throw new StaleEntry();
+  if (!original && current) throw new StaleEntry();
+  const accounts = original
+    ? book.accounts.map((a) => (a.id === account.id ? account : a))
+    : [...book.accounts, account];
+  return check({ ...book, accounts: accountListSchema.parse(accounts) });
 }
 
-export async function saveChange(change: Change) {
+export async function saveChange(change: Action) {
   function commit() {
-    const next = changeEntries(readEntries(localStorage.getItem(key)), change);
-    for (const group of ["personal", "family"] as const) overview(group, next);
+    const next = apply(readBook(localStorage.getItem(key)), change);
     localStorage.setItem(key, JSON.stringify(next));
     return next;
   }
-
   return navigator.locks ? navigator.locks.request(key, commit) : commit();
 }
