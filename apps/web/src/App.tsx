@@ -26,7 +26,9 @@ import {
   type Book,
   type Action,
 } from "./demo";
-import { Accounts, money } from "./Accounts";
+import { money } from "./money";
+import { quote, type Currency } from "@finlad/finance";
+import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
 
 const icons: Record<string, LucideIcon> = {
@@ -97,6 +99,7 @@ function History({
   rows: ReturnType<typeof overview>["rows"];
   masked: boolean;
 }) {
+  const currencies = new Map(wallets.map((a) => [a.id, a.currency]));
   const names = new Map(wallets.map((a) => [a.id, a.name]));
   const [expanded, setExpanded] = useState(false);
   const [filtering, setFiltering] = useState(false);
@@ -204,6 +207,8 @@ function History({
       <ul id="rows">
         {(expanded ? rows : rows.slice(0, 4)).map((row, index) => {
           const { amount, category, time } = row;
+          const source = currencies.get(row.accountId)!;
+          const target = row.to ? currencies.get(row.to) : undefined;
           const Icon = Object.hasOwn(icons, category)
             ? icons[category]
             : Ellipsis;
@@ -245,10 +250,18 @@ function History({
                       : null}
                 </small>
                 <small>{caption}</small>
+                {!masked && row.received && target && (
+                  <small>{quote(-amount, source, row.received, target)}</small>
+                )}
               </div>
               <b>
                 {masked || row.to ? "" : amount > 0 ? "+" : "−"}
-                {money(Math.abs(amount), masked)}
+                {money(Math.abs(amount), masked, source)}
+                {!masked && row.received && target && (
+                  <small className="credit">
+                    +{money(row.received, false, target)}
+                  </small>
+                )}
               </b>
               {row.time !== null && !masked && (
                 <span className="chevron" aria-hidden="true">
@@ -276,11 +289,11 @@ export default function App() {
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
   }, []);
-  const { rows, balance, income, expense, wallets } = overview(
-    group,
-    entries,
-    accounts,
-  );
+  const [chosen, setChosen] = useState<Record<Group, Currency>>({
+    personal: "RUB",
+    family: "RUB",
+  });
+  const { rows, statements, wallets } = overview(group, entries, accounts);
 
   useEffect(() => {
     if (!toast) return;
@@ -288,6 +301,8 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast, entries]);
 
+  const { currency, balance, income, expense } =
+    statements.find((item) => item.currency === chosen[group]) ?? statements[0];
   function onSaved(next: Book, action: Action["type"]) {
     setDemo({ ...next, blocked: false });
     setToast(
@@ -319,9 +334,22 @@ export default function App() {
           </button>
         ))}
       </nav>
+      {statements.length > 1 && (
+        <div className="currencies" role="group" aria-label="Валюта итогов">
+          {statements.map((item) => (
+            <button
+              key={item.currency}
+              aria-pressed={currency === item.currency}
+              onClick={() => setChosen({ ...chosen, [group]: item.currency })}
+            >
+              {item.currency}
+            </button>
+          ))}
+        </div>
+      )}
       <section className="hero">
         <div className="label">
-          Баланс
+          Баланс {statements.length > 1 ? "в " + currency : ""}
           <button
             id="eye"
             aria-label={masked ? "Показать суммы" : "Скрыть суммы"}
@@ -335,20 +363,20 @@ export default function App() {
           aria-live="polite"
           className={!masked && Math.abs(balance) >= 100000000 ? "compact" : ""}
         >
-          {money(balance, masked)}
+          {money(balance, masked, currency)}
         </h1>
         <div className="stats">
           <div>
             <span className="in">
               <ArrowDownLeft size={14} />
             </span>
-            Доходы<b id="income">{money(income, masked)}</b>
+            Доходы<b id="income">{money(income, masked, currency)}</b>
           </div>
           <div>
             <span className="out">
               <ArrowUpRight size={14} />
             </span>
-            Расходы<b id="expense">{money(expense, masked)}</b>
+            Расходы<b id="expense">{money(expense, masked, currency)}</b>
           </div>
         </div>
       </section>
@@ -384,6 +412,7 @@ export default function App() {
       </footer>
       {editing !== undefined && (
         <Editor
+          preferred={currency}
           labels={labels}
           group={group}
           wallets={wallets}

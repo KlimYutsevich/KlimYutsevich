@@ -1,17 +1,11 @@
+import { currencySchema } from "./currency";
+export * from "./currency";
 import { z } from "zod";
 
 export const categories = {
   expense: ["Продукты", "Кафе", "Транспорт", "Дом", "Другое"],
   income: ["Зарплата", "Подарок", "Другое"],
 };
-
-export function parseAmount(input: string) {
-  const match = /^(\d{1,9})(?:[.,](\d{1,2}))?$/.exec(input.trim());
-  if (!match) return null;
-  return (
-    Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0")) || null
-  );
-}
 
 export function summarize(
   opening: number,
@@ -41,7 +35,7 @@ export const accountSchema = z.object({
   name: z.string().trim().min(1).max(32),
   kind: z.enum(["Карта", "Наличные", "Накопления", "Кошелёк"]),
   opening: z.int(),
-  currency: z.literal("RUB"),
+  currency: currencySchema,
 });
 export type Account = z.infer<typeof accountSchema>;
 export function primary(group: Group) {
@@ -90,6 +84,7 @@ const entrySchema = z
     group: groupSchema,
     accountId: z.string().min(1).optional(),
     to: z.string().min(1).optional(),
+    received: z.int().positive().optional(),
     amount: z.int().refine((value) => value !== 0),
     time: z.int().refine((time) => Number.isFinite(new Date(time).getTime())),
     category: z.string().min(1).max(32),
@@ -98,7 +93,7 @@ const entrySchema = z
   .refine((row) =>
     row.to
       ? row.amount < 0 && row.to !== row.accountId && row.category === "Перевод"
-      : row.category !== "Перевод",
+      : row.category !== "Перевод" && row.received === undefined,
   );
 
 export type Entry = z.infer<typeof entrySchema> & {
@@ -137,7 +132,10 @@ export type Change = (
   | {
       type: "edit";
       original: Entry;
-      fields: Pick<Entry, "amount" | "category" | "accountId" | "to" | "note">;
+      fields: Pick<
+        Entry,
+        "amount" | "category" | "accountId" | "to" | "note" | "received"
+      >;
     }
   | { type: "delete"; original: Entry }
 ) & { newLabel?: Label };
@@ -166,6 +164,7 @@ export function changeEntries(
     current.time !== old.time ||
     current.accountId !== old.accountId ||
     current.to !== old.to ||
+    current.received !== old.received ||
     current.amount !== old.amount ||
     current.category !== old.category
   )
@@ -177,6 +176,9 @@ export function changeEntries(
   if (change.fields.note) next.note = change.fields.note;
   else delete next.note;
   if (!to) delete next.to;
+  if (change.fields.received !== undefined)
+    next.received = change.fields.received;
+  else delete next.received;
   validateCategory(next, labels);
   entrySchema.parse(next);
   return entries.map((row) => (row.id === old.id ? next : row));
@@ -194,9 +196,10 @@ export const accountListSchema = z
       ).size === accounts.length,
   );
 
-export type Posting = Pick<Entry, "accountId" | "amount" | "to">;
+export type Posting = Pick<Entry, "accountId" | "amount" | "to" | "received">;
 export function balances(accounts: Account[], postings: Posting[]) {
   // A transfer is one record with two legs. Never persist derived balances.
+  const currencies = new Map(accounts.map((a) => [a.id, a.currency]));
   const totals = new Map(accounts.map((a) => [a.id, BigInt(a.opening)]));
   const activity: Posting[] = [];
   for (const row of postings) {
@@ -205,13 +208,23 @@ export function balances(accounts: Account[], postings: Posting[]) {
       throw new Error("Invalid posting");
     totals.set(row.accountId, from + BigInt(row.amount));
     if (row.to === undefined) {
+      if (row.received !== undefined) throw new Error("Missing destination");
       activity.push(row);
       continue;
     }
     const target = totals.get(row.to);
     if (target === undefined || row.accountId === row.to || row.amount >= 0)
       throw new Error("Invalid transfer");
-    totals.set(row.to, target - BigInt(row.amount));
+    const exchange = currencies.get(row.accountId) !== currencies.get(row.to);
+    if (
+      exchange
+        ? row.received === undefined ||
+          !Number.isSafeInteger(row.received) ||
+          row.received <= 0
+        : row.received !== undefined
+    )
+      throw new Error("Invalid exchange");
+    totals.set(row.to, target + BigInt(row.received ?? -row.amount));
   }
   const wallets = accounts.map((account) => ({
     ...account,
@@ -219,8 +232,18 @@ export function balances(accounts: Account[], postings: Posting[]) {
   }));
   if (wallets.some((a) => !Number.isSafeInteger(a.balance)))
     throw new RangeError();
-  const opening = Number(
-    accounts.reduce((sum, a) => sum + BigInt(a.opening), 0n),
-  );
-  return { wallets, ...summarize(opening, activity) };
+  const statements = Array.from(new Set(currencies.values()), (currency) => {
+    const balance = Number(
+      wallets
+        .filter((a) => a.currency === currency)
+        .reduce((sum, a) => sum + BigInt(a.balance), 0n),
+    );
+    if (!Number.isSafeInteger(balance)) throw new RangeError();
+    const { income, expense } = summarize(
+      0,
+      activity.filter((row) => currencies.get(row.accountId) === currency),
+    );
+    return { currency, balance, income, expense };
+  });
+  return { wallets, statements };
 }

@@ -112,3 +112,7 @@ li { position: relative; scroll-margin-bottom: calc(100px + var(--safe)) }
 .filters { background: white; padding: 6px 14px; border-radius: 20px; margin-bottom: 10px }
 .filters .heading { margin: 0 4px; font-size: 14px; color: #526179 }
 li b { flex-shrink: 0; max-width: 46% }
+.currencies { display: flex; gap: 5px; overflow-x: auto; margin: -4px 0 12px; padding: 3px 1px }
+.currencies button { padding: 10px 15px; color: #53617a; font-size: 14px; background: #e7eaf1 }
+.currencies button[aria-pressed=true] { color: white!important; background: var(--blue) }
+.credit { color: var(--green); font-weight: 600 }

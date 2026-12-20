@@ -22,7 +22,7 @@ test("Семейные записи меняют только семейный �
     },
   ];
   expect(overview("personal", entries)).toEqual(overview("personal", []));
-  expect(overview("family", entries)).toMatchObject({
+  expect(overview("family", entries).statements[0]).toMatchObject({
     income: 4230000,
     expense: 632551,
     balance: 4447449,
@@ -59,8 +59,10 @@ test("Один перевод меняет ровно два остатка и �
   const next = apply(book, { type: "add", entry: transfer });
   const view = overview("personal", next.entries, next.accounts);
   expect(view.wallets.map((a) => a.balance)).toEqual([12512750, 6200]);
-  expect(view.balance).toBe(12518950);
-  expect([view.income, view.expense]).toEqual([8500000, 236050]);
+  expect(view.statements[0].balance).toBe(12518950);
+  expect([view.statements[0].income, view.statements[0].expense]).toEqual([
+    8500000, 236050,
+  ]);
   expect(apply(next, { type: "delete", original: transfer })).toEqual(book);
 });
 

@@ -5,6 +5,9 @@ import {
   categoryOptions,
   type Label,
   parseAmount,
+  type Currency,
+  quote,
+  decimal,
   StaleEntry,
   type Change,
   type Account,
@@ -16,6 +19,7 @@ import { Trash2 } from "lucide-react";
 
 interface Props {
   group: Group;
+  preferred: Currency;
   labels: Label[];
   wallets: Account[];
   original: Entry | null;
@@ -24,6 +28,7 @@ interface Props {
 }
 
 export function Editor({
+  preferred,
   group,
   labels,
   wallets,
@@ -44,10 +49,21 @@ export function Editor({
     original?.category ?? categories.expense[0],
   );
   const [accountId, setAccountId] = useState(
-    original?.accountId ?? wallets[0].id,
+    original?.accountId ??
+      wallets.find((a) => a.currency === preferred)?.id ??
+      wallets[0].id,
   );
   const [to, setTo] = useState(
     original?.to ?? wallets.find((a) => a.id !== accountId)?.id,
+  );
+  function currencyOf(id?: string) {
+    return wallets.find((a) => a.id === id)?.currency ?? "RUB";
+  }
+  const source = currencyOf(accountId);
+  const target = currencyOf(to);
+  const exchange = kind === "transfer" && to && source !== target;
+  const [credited, setCredited] = useState(
+    original?.received ? decimal(original.received, target) : "",
   );
   const [custom, setCustom] = useState("");
   const [note, setNote] = useState(original?.note ?? "");
@@ -56,17 +72,18 @@ export function Editor({
   const [pending, setPending] = useState(false);
   const {
     register,
+    watch,
     handleSubmit,
     setFocus,
     setError,
     formState: { errors },
   } = useForm<{ amount: string }>({
     defaultValues: {
-      amount: original
-        ? (Math.abs(original.amount) / 100).toFixed(2).replace(".", ",")
-        : "",
+      amount: original ? decimal(Math.abs(original.amount), source) : "",
     },
   });
+  const paid = parseAmount(watch("amount") ?? "", source);
+  const received = exchange ? parseAmount(credited, target) : null;
   useLayoutEffect(() => {
     dialog.current?.showModal();
     if (!original) setFocus("amount");
@@ -96,12 +113,12 @@ export function Editor({
   }
 
   const submit = handleSubmit(({ amount }) => {
-    const cents = parseAmount(amount);
+    const cents = parseAmount(amount, source);
     if (!cents) {
       setError(
         "amount",
         {
-          message: "Введи сумму от 0,01 до 999 999 999,99 ₽. Например, 150,50.",
+          message: "Введи сумму от 0,01 до 999 999 999,99. Например, 150,50.",
         },
         { shouldFocus: true },
       );
@@ -121,7 +138,12 @@ export function Editor({
       )
         return setError("root", { message: "Такое название уже занято." });
     }
+    if (exchange && !received)
+      return setError("root", {
+        message: "Укажи сумму зачисления в " + target + ".",
+      });
     const fields = {
+      received: received ?? undefined,
       note: note.trim() || undefined,
       amount: kind === "income" ? cents : -cents,
       category: kind === "transfer" ? "Перевод" : category || custom.trim(),
@@ -189,7 +211,7 @@ export function Editor({
           ))}
         </div>
         <label>
-          Сумма, ₽
+          {exchange ? "Списано" : "Сумма"}, {source}
           <input
             id="amount"
             inputMode="decimal"
@@ -211,11 +233,12 @@ export function Editor({
                 const id = event.target.value;
                 if (id === to) setTo(accountId);
                 setAccountId(id);
+                setCredited("");
               }}
             >
               {wallets.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name}
+                  {a.name} · {a.currency}
                 </option>
               ))}
             </select>
@@ -232,13 +255,16 @@ export function Editor({
               <select
                 id="target"
                 value={to}
-                onChange={(e) => setTo(e.target.value)}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setCredited("");
+                }}
               >
                 {wallets
                   .filter((a) => a.id !== accountId)
                   .map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {a.name} · {a.currency}
                     </option>
                   ))}
               </select>
@@ -258,6 +284,25 @@ export function Editor({
               <option value="">＋ Своя категория</option>
             </select>
           </label>
+        )}
+        {exchange && (
+          <>
+            <label>
+              Зачислено, {target}
+              <input
+                id="received"
+                inputMode="decimal"
+                placeholder="0,00"
+                value={credited}
+                onChange={(e) => setCredited(e.target.value)}
+              />
+            </label>
+            <p className="helper" id="quote">
+              {paid && received
+                ? quote(paid, source, received, target)
+                : "Введи фактическую сумму на втором счёте. Курс сохранится в истории."}
+            </p>
+          </>
         )}
         {kind !== "transfer" && !category && (
           <label>
@@ -307,7 +352,8 @@ export function Editor({
           <h2 id="delete-title">Удалить операцию?</h2>
           <p>
             {groups[group].name} · {original.category} ·{" "}
-            {(original.amount / 100).toLocaleString("ru-RU")} ₽
+            {decimal(original.amount, currencyOf(original.accountId))}{" "}
+            {currencyOf(original.accountId)}
           </p>
           <p>Баланс пересчитается. Вернуть запись не получится.</p>
           <div className="actions">

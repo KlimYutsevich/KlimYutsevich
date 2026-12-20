@@ -1,3 +1,4 @@
+import { money } from "./money";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   Banknote,
@@ -9,6 +10,9 @@ import {
 } from "lucide-react";
 import {
   parseAmount,
+  currencySchema,
+  type Currency,
+  decimal,
   StaleEntry,
   type Account,
   type Group,
@@ -21,15 +25,6 @@ const icons = {
   Накопления: PiggyBank,
   Кошелёк: Wallet,
 };
-
-export function money(value: number, masked: boolean, currency = "RUB") {
-  if (masked) return "•••••";
-  return (value / 100).toLocaleString("ru-RU", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: value % 100 ? 2 : 0,
-  });
-}
 
 interface Props {
   group: Group;
@@ -99,8 +94,11 @@ function AccountDialog({
   }, []);
   const [name, setName] = useState(account?.name ?? "");
   const [kind, setKind] = useState<Account["kind"]>(account?.kind ?? "Карта");
+  const [currency, setCurrency] = useState<Currency>(
+    account?.currency ?? "RUB",
+  );
   const [opening, setOpening] = useState(
-    account ? (account.opening / 100).toFixed(2).replace(".", ",") : "0",
+    account ? decimal(account.opening, account.currency) : "0",
   );
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -117,9 +115,11 @@ function AccountDialog({
     const value = opening.trim();
     const absolute = /^0+([.,]0{1,2})?$/.test(value)
       ? 0
-      : parseAmount(value.replace(/^-/, ""));
+      : parseAmount(value.replace(/^-/, ""), currency);
     if (absolute === null)
-      return setError("Введи начальный остаток с точностью до копейки.");
+      return setError(
+        "Укажи остаток с точностью до двух знаков после запятой.",
+      );
     setPending(true);
     try {
       const book = await saveChange({
@@ -131,7 +131,7 @@ function AccountDialog({
           kind,
           name: clean,
           opening: value.startsWith("-") ? -absolute : absolute,
-          currency: "RUB",
+          currency,
         },
       });
       dialog.current?.close();
@@ -194,7 +194,20 @@ function AccountDialog({
           </select>
         </label>
         <label>
-          Начальный остаток, ₽
+          Валюта счёта
+          <select
+            id="currency"
+            value={currency}
+            disabled={!!account}
+            onChange={(e) => setCurrency(currencySchema.parse(e.target.value))}
+          >
+            {currencySchema.options.map((code) => (
+              <option key={code}>{code}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Начальный остаток, {currency}
           <input
             id="opening"
             inputMode="decimal"

@@ -65,6 +65,7 @@ export function overview(group: Group, entries: Entry[], accounts = defaults) {
       time: null,
       accountId: primary(group),
       to: undefined,
+      received: undefined,
     })),
   ];
   return { rows, ...balances(local, rows) };
