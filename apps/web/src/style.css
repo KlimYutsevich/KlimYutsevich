@@ -116,3 +116,6 @@ li b { flex-shrink: 0; max-width: 46% }
 .currencies button { padding: 10px 15px; color: #53617a; font-size: 14px; background: #e7eaf1 }
 .currencies button[aria-pressed=true] { color: white!important; background: var(--blue) }
 .credit { color: var(--green); font-weight: 600 }
+.spacer { height: 16px }
+.status { text-align: center; padding-top: 20vh }
+.status p { margin: 14px 0 24px; color: #53617a; line-height: 1.5 }

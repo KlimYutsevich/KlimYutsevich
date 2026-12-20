@@ -60,6 +60,9 @@ importers:
       '@finlad/finance':
         specifier: workspace:*
         version: link:../../packages/finance
+      '@tanstack/react-query':
+        specifier: ^5.108.9
+        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
       lucide-react:
         specifier: ^0.563.0
         version: 0.563.0(react@19.3.1)
@@ -72,6 +75,9 @@ importers:
       react-hook-form:
         specifier: ^7.60.0
         version: 7.94.0(@types/react@19.3.4)(react@19.3.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.1.0
@@ -803,6 +809,18 @@ packages:
     resolution: {integrity: sha512-BCNiY0a1ZjdOHVqw7kyb7U72BwfMF3dfUuN+tQsLWky/J5JOI/r7abibglXfygrZhVO/3u3V+E25kkKTeMkXaQ==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@tanstack/query-core@5.108.9':
+    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+
+  '@tanstack/react-query@5.108.9':
+    resolution: {integrity: sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww==}
+    peerDependencies:
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@tokenizer/inflate@0.4.1':
     resolution: {integrity: sha512-2mAv+8pkG6GIZiF1kNg1jAjh27IDxEPKwdGul3snfztFerfPGI1LjDezZp3i7BElXompqEtPmoPx6c2wgtWsOA==}
@@ -2746,6 +2764,15 @@ snapshots:
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
       vite: 8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)
+
+  '@tanstack/query-core@5.108.9': {}
+
+  '@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1)':
+    dependencies:
+      '@tanstack/query-core': 5.108.9
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   '@tokenizer/inflate@0.4.1':
     dependencies:

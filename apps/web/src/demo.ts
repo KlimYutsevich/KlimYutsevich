@@ -55,11 +55,16 @@ export type Book = {
 export type Action =
   Change | { type: "account"; account: Account; original: Account | null };
 
-export function overview(group: Group, entries: Entry[], accounts = defaults) {
+export function overview(
+  group: Group,
+  entries: Entry[],
+  accounts = defaults,
+  demo = true,
+) {
   const local = accounts.filter((a) => a.group === group);
   const rows = [
     ...entries.filter((entry) => entry.group === group),
-    ...groups[group].examples.map(([category, amount]) => ({
+    ...(demo ? groups[group].examples : []).map(([category, amount]) => ({
       category,
       amount,
       time: null,

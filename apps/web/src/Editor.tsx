@@ -1,3 +1,4 @@
+import { useWriter } from "./writer";
 import { useState, useRef, useLayoutEffect } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -14,7 +15,7 @@ import {
   type Entry,
   type Group,
 } from "@finlad/finance";
-import { groups, saveChange, type Book } from "./demo";
+import { groups, type Book } from "./demo";
 import { Trash2 } from "lucide-react";
 
 interface Props {
@@ -36,6 +37,7 @@ export function Editor({
   onSaved,
   onClose,
 }: Props) {
+  const saveChange = useWriter();
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<keyof typeof categories | "transfer">(
@@ -104,7 +106,7 @@ export function Editor({
         message:
           error instanceof StaleEntry
             ? "Запись изменилась в другой вкладке. Закрой форму и открой запись заново."
-            : "Не удалось сохранить изменения. Проверь хранилище браузера.",
+            : "Не удалось подтвердить запись. Проверь данные и подключение.",
       });
       return;
     }

@@ -16,6 +16,8 @@ done
 pnpm db:generate
 pnpm db:migrate
 pnpm integration
+pnpm --filter @finlad/web build
+FINLAD_DISPOSABLE_DB=1 python3 scripts/test-remote.py
 docker exec "$container" createdb -U finlad restored
 docker exec "$container" pg_dump -U finlad -Fc finlad | docker exec -i "$container" pg_restore -U finlad -d restored --exit-on-error
 compare_dump(){

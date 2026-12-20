@@ -42,7 +42,7 @@ const icons: Record<string, LucideIcon> = {
   Перевод: ArrowLeftRight,
 };
 
-function Header({ earned }: { earned: boolean }) {
+function Header({ earned, demo }: { earned: boolean; demo: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -53,7 +53,7 @@ function Header({ earned }: { earned: boolean }) {
           <path d="M16 25 20 18h6l-4 7Z" fill="#9fe5ff" />
         </svg>
         <strong>FinLad</strong>
-        <small>Демо</small>
+        {demo && <small>Демо</small>}
         <button
           id="award"
           aria-label="Достижения"
@@ -203,7 +203,13 @@ function History({
           </div>
         </div>
       )}
-      {!rows.length && <p className="helper">По этим условиям операций нет.</p>}
+      {!rows.length && (
+        <p className="helper">
+          {filtering
+            ? "По этим условиям операций нет."
+            : "Пока нет операций. Добавь первую запись."}
+        </p>
+      )}
       <ul id="rows">
         {(expanded ? rows : rows.slice(0, 4)).map((row, index) => {
           const { amount, category, time } = row;
@@ -276,24 +282,33 @@ function History({
   );
 }
 
-export default function App() {
+export default function App({ remote }: { remote?: Book }) {
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
-  const [{ entries, accounts, labels, blocked }, setDemo] = useState(loadDemo);
+  const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
+  const { entries, accounts, labels } = remote ?? demo!;
+  const blocked = demo?.blocked ?? false;
+  const hasFamily = accounts.some((a) => a.group === "family");
   const [toast, setToast] = useState("");
   const [editing, setEditing] = useState<Entry | null | undefined>(undefined);
   useEffect(() => {
+    if (remote) return;
     function refresh(e: StorageEvent) {
       if (e.key === key || e.key === null) setDemo(loadDemo());
     }
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
-  }, []);
+  }, [remote]);
   const [chosen, setChosen] = useState<Record<Group, Currency>>({
     personal: "RUB",
     family: "RUB",
   });
-  const { rows, statements, wallets } = overview(group, entries, accounts);
+  const { rows, statements, wallets } = overview(
+    group,
+    entries,
+    accounts,
+    !remote,
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -304,7 +319,7 @@ export default function App() {
   const { currency, balance, income, expense } =
     statements.find((item) => item.currency === chosen[group]) ?? statements[0];
   function onSaved(next: Book, action: Action["type"]) {
-    setDemo({ ...next, blocked: false });
+    if (!remote) setDemo({ ...next, blocked: false });
     setToast(
       action === "account"
         ? "Счёт сохранён"
@@ -321,19 +336,21 @@ export default function App() {
 
   return (
     <main>
-      <Header earned={entries.length > 0} />
-      <nav aria-label="Бюджет" className="switch">
-        {(["personal", "family"] as const).map((value) => (
-          <button
-            key={value}
-            data-group={value}
-            aria-pressed={group === value}
-            onClick={() => setGroup(value)}
-          >
-            {groups[value].name}
-          </button>
-        ))}
-      </nav>
+      <Header demo={!remote} earned={entries.length > 0} />
+      {hasFamily && (
+        <nav aria-label="Бюджет" className="switch">
+          {(["personal", "family"] as const).map((value) => (
+            <button
+              key={value}
+              data-group={value}
+              aria-pressed={group === value}
+              onClick={() => setGroup(value)}
+            >
+              {groups[value].name}
+            </button>
+          ))}
+        </nav>
+      )}
       {statements.length > 1 && (
         <div className="currencies" role="group" aria-label="Валюта итогов">
           {statements.map((item) => (
@@ -380,11 +397,15 @@ export default function App() {
           </div>
         </div>
       </section>
-      <p id="notice">
-        {blocked
-          ? "Не удалось прочитать демо. Показаны примеры. Запись отключена."
-          : "Демо хранится в этом браузере. Используй вымышленные суммы."}
-      </p>
+      {!remote ? (
+        <p id="notice">
+          {blocked
+            ? "Не удалось прочитать демо. Показаны примеры. Запись отключена."
+            : "Демо хранится в этом браузере. Используй вымышленные суммы."}
+        </p>
+      ) : (
+        <div className="spacer" />
+      )}
       <Accounts
         key={"accounts-" + group}
         group={group}

@@ -1,3 +1,4 @@
+import { useWriter } from "./writer";
 import { money } from "./money";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
@@ -17,7 +18,7 @@ import {
   type Account,
   type Group,
 } from "@finlad/finance";
-import { saveChange, groups, type Book } from "./demo";
+import { groups, type Book } from "./demo";
 
 const icons = {
   Карта: CreditCard,
@@ -88,6 +89,7 @@ function AccountDialog({
   onSaved,
   close,
 }: Props & { account: Account | null; close: () => void }) {
+  const saveChange = useWriter();
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     dialog.current?.showModal();
