@@ -25,7 +25,9 @@ with sync_playwright() as pw:
     page.click("[data-group=family]")
     assert "44174,49" in "".join(page.inner_text("#balance").split())
     page.click("#eye")
-    assert "25" not in page.inner_text("main")
+    amounts = page.locator("#balance, #income, #expense, #rows b").all_text_contents()
+    assert amounts == ["•••••"] * 7
+    assert "₽" not in page.inner_text("main")
     page.click("#eye")
     page.set_viewport_size({"width": 320, "height": 568})
     page.click("#add")
@@ -37,6 +39,28 @@ with sync_playwright() as pw:
     assert page.locator("li").count() == 5
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.screenshot(path="/tmp/finlad-mini.png")
+    page.click("#add")
+    assert page.input_value("#amount") == ""
+    assert page.get_attribute("[data-kind=expense]", "aria-pressed") == "true"
+    page.click("#editor .close")
+    page.click("#award")
+    assert "Получено" in page.inner_text("#hint")
+    page.click("#achievements .close")
+    # Read a record in the original demo format, then preserve it on save.
+    page.evaluate("""localStorage.setItem('finlad.demo.v1', JSON.stringify([
+        {group:'personal',category:'Продукты',amount:-1234,time:1000}
+    ]))""")
+    page.reload()
+    assert "125127,16" in "".join(page.inner_text("#balance").split())
+    page.click("#add")
+    page.fill("#amount", "1")
+    page.click("#form .primary")
+    page.reload()
+    assert "125126,16" in "".join(page.inner_text("#balance").split())
+    page.evaluate("localStorage.setItem('finlad.demo.v1', '{')")
+    page.reload()
+    assert page.locator("#add").is_disabled()
+    assert page.evaluate("localStorage.getItem('finlad.demo.v1')") == "{"
     assert not errors, errors
     browser.close()
     print("Mobile smoke passed")

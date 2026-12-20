@@ -1,0 +1,9 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.json"],
+  "tasks": {
+    "typecheck": { "dependsOn": ["^typecheck"] },
+    "build": { "dependsOn": ["typecheck"], "outputs": ["dist/**"] },
+    "test": { "dependsOn": ["typecheck"], "cache": false }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "finlad",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @finlad/web dev",
+    "build": "turbo run typecheck build",
+    "test": "turbo run test",
+    "preview": "pnpm --filter @finlad/web preview"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "prettier": "^3.5.3"
+  }
+}

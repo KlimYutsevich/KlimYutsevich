@@ -1,0 +1,51 @@
+import { test, assert } from "vitest";
+import { parseAmount, readEntries, summarize } from "./ledger";
+
+test("Десятичные суммы переводятся в целые копейки", () => {
+  assert.equal(parseAmount("0,01"), 1);
+  assert.equal(parseAmount("1.1"), 110);
+  assert.equal(parseAmount(" 100 "), 10000);
+  assert.equal(parseAmount("999999999,99"), 99999999999);
+});
+
+test("Отклоняет ноль, знаки, лишнюю точность и переполнение поля", () => {
+  for (const invalid of [
+    "",
+    "0.00",
+    "-5",
+    "+1",
+    "1e3",
+    "2.001",
+    "1000000000",
+    "NaN",
+  ]) {
+    assert.equal(parseAmount(invalid), null);
+  }
+});
+
+test("Баланс включает начальный остаток и каждую запись ровно один раз", () => {
+  const entries = [
+    { group: "family", category: "Продукты", amount: -2551, time: 100 },
+    { group: "family", category: "Подарок", amount: 30000, time: 200 },
+  ];
+  assert.deepEqual(summarize(850000, readEntries(JSON.stringify(entries))), {
+    income: 30000,
+    expense: 2551,
+    balance: 877449,
+  });
+});
+
+test("Отклоняет неточные и выходящие за допустимый диапазон суммы", () => {
+  assert.throws(() => summarize(0, [{ amount: 0.1 }]));
+  assert.throws(() => summarize(Number.MAX_SAFE_INTEGER, [{ amount: 1 }]));
+});
+
+test("Повреждённые записи не включаются в баланс", () => {
+  assert.throws(() => readEntries("{"));
+  assert.throws(() =>
+    readEntries(
+      '[{"group":"family","amount":0.1,"time":1,"category":"Подарок"}]',
+    ),
+  );
+  assert.deepEqual(readEntries(null), []);
+});
