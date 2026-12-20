@@ -3,13 +3,17 @@
   "private": true,
   "packageManager": "pnpm@11.25.0",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.5"
   },
   "scripts": {
     "dev": "pnpm --filter @finlad/web dev",
     "build": "turbo run typecheck build",
     "test": "turbo run test",
-    "preview": "pnpm --filter @finlad/web preview"
+    "preview": "pnpm --filter @finlad/web preview",
+    "db:generate": "pnpm --filter @finlad/database generate",
+    "db:migrate": "pnpm --filter @finlad/database migrate",
+    "api": "pnpm --filter @finlad/api start",
+    "integration": "pnpm --filter @finlad/api integration"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

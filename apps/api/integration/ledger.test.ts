@@ -1,0 +1,164 @@
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { connect } from "@finlad/database";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createServer } from "../src/server";
+
+const db = connect(process.env.DATABASE_URL ?? "");
+const key = randomBytes(32).toString("hex");
+let app: Awaited<ReturnType<typeof createServer>>;
+let origin: string;
+
+beforeAll(async () => {
+  app = await createServer(db, key);
+  await app.listen(0, "127.0.0.1");
+  origin = await app.getUrl();
+});
+afterAll(async () => {
+  await app?.close();
+  await db.$disconnect();
+});
+
+function call(endpoint: string, token?: string, data?: unknown) {
+  return fetch(origin + "/api/" + endpoint, {
+    method: data ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: JSON.stringify(data),
+  });
+}
+
+async function start(id: number) {
+  const fields = new URLSearchParams({
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    user: JSON.stringify({ id }),
+  });
+  const secret = createHmac("sha256", "WebAppData").update(key).digest();
+  const check = Array.from(fields, ([k, v]) => k + "=" + v).join("\n");
+  fields.append(
+    "hash",
+    createHmac("sha256", secret).update(check).digest("hex"),
+  );
+  const response = await call("session", undefined, {
+    initData: fields.toString(),
+  });
+  expect(response.status).toBe(201);
+  return (await response.json()).token as string;
+}
+
+async function personal(token: string) {
+  const response = await call("book", token);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  const body = await response.json();
+  return body.spaces[0];
+}
+
+test("API rejects unsigned access and revokes sessions", async () => {
+  expect((await call("health")).status).toBe(200);
+  expect((await call("book")).status).toBe(401);
+  expect(
+    (await call("session", undefined, { initData: "invalid" })).status,
+  ).toBe(401);
+  const token = await start(501);
+  expect((await call("logout", token, {})).status).toBe(201);
+  expect((await call("book", token)).status).toBe(401);
+});
+
+test("Concurrent writes, scope, rollback and request replay", async () => {
+  const token = await start(502);
+  const foreign = await start(503);
+  const one = await personal(token);
+  const other = await personal(foreign);
+  expect(one.accounts[0].opening).toBe(0);
+  expect(one.entries).toHaveLength(0);
+  const entry = {
+    id: randomUUID(),
+    accountId: one.accounts[0].id,
+    category: "Кафе",
+    amount: -100,
+  };
+  const request = {
+    requestId: randomUUID(),
+    spaceId: one.id,
+    revision: 0,
+    action: { type: "add", entry },
+  };
+  expect((await call("changes", foreign, request)).status).toBe(404);
+  const responses = await Promise.all([
+    call("changes", token, request),
+    call("changes", token, request),
+  ]);
+  expect(responses.map((r) => r.status)).toEqual([201, 201]);
+  expect(
+    (await Promise.all(responses.map((r) => r.json())))
+      .map((x) => x.duplicate)
+      .sort(),
+  ).toEqual([false, true]);
+  expect((await personal(token)).entries).toHaveLength(1);
+  expect((await personal(foreign)).entries).toHaveLength(0);
+  expect(
+    (await call("changes", token, { ...request, requestId: randomUUID() }))
+      .status,
+  ).toBe(409);
+  expect(
+    (
+      await call("changes", token, {
+        ...request,
+        action: { type: "add", entry: { ...entry, amount: -4 } },
+      })
+    ).status,
+  ).toBe(409);
+
+  const invalid = {
+    type: "add",
+    entry: {
+      ...entry,
+      id: randomUUID(),
+      accountId: other.accounts[0].id,
+      category: "Спорт",
+    },
+    newLabel: { kind: "expense", group: "personal", name: "Спорт" },
+  };
+  const update = (revision: number, action: unknown) =>
+    call("changes", token, {
+      spaceId: one.id,
+      revision,
+      action,
+      requestId: randomUUID(),
+    });
+  expect((await update(1, invalid)).status).toBe(400);
+  expect((await personal(token)).labels).toHaveLength(0);
+  const fix = {
+    type: "edit",
+    original: { id: entry.id },
+    fields: { ...entry, amount: -150 },
+  };
+  const race = await Promise.all([update(1, fix), update(1, fix)]);
+  expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect((await personal(await start(502))).entries[0].amount).toBe(-150);
+  const account = {
+    ...one.accounts[0],
+    name: "USD",
+    currency: "USD",
+    id: randomUUID(),
+  };
+  expect(
+    (await update(2, { type: "account", account, original: null })).status,
+  ).toBe(201);
+  const transfer = {
+    ...entry,
+    id: randomUUID(),
+    category: "Перевод",
+    to: account.id,
+    amount: -91000,
+    received: 1000,
+  };
+  expect((await update(3, { type: "add", entry: transfer })).status).toBe(201);
+  expect((await personal(token)).entries[0]).toMatchObject(transfer);
+  expect(
+    (await update(4, { type: "delete", original: { id: entry.id } })).status,
+  ).toBe(201);
+  expect((await personal(token)).entries).toHaveLength(1);
+}, 15000);

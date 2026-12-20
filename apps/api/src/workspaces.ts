@@ -1,0 +1,264 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from "@nestjs/common";
+import { z } from "zod";
+import {
+  accountListSchema,
+  accountSchema,
+  balances,
+  changeEntries,
+  labelsSchema,
+  readEntries,
+  type Group,
+  type Entry,
+} from "@finlad/finance";
+import type { Database, Transaction } from "@finlad/database";
+import { digest } from "./auth";
+
+const limit = 99999999999;
+const identity = z.object({ id: z.uuid() });
+const label = z.object({
+  group: z.enum(["personal", "family"]),
+  kind: z.enum(["expense", "income"]),
+  name: z.string().trim().min(1).max(32),
+});
+const fields = z.object({
+  amount: z
+    .int()
+    .min(-limit)
+    .max(limit)
+    .refine((n) => n !== 0),
+  category: z.string().trim().min(1).max(32),
+  accountId: z.uuid(),
+  to: z.uuid().optional(),
+  received: z.int().min(1).max(limit).optional(),
+  note: z.string().trim().max(120).optional(),
+});
+const changeSchema = z.object({
+  spaceId: z.uuid(),
+  revision: z.int().nonnegative(),
+  requestId: z.uuid(),
+  action: z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("add"),
+      entry: fields.extend({ id: z.uuid() }),
+      newLabel: label.optional(),
+    }),
+    z.object({
+      type: z.literal("edit"),
+      original: identity,
+      fields,
+      newLabel: label.optional(),
+    }),
+    z.object({ type: z.literal("delete"), original: identity }),
+    z.object({
+      type: z.literal("account"),
+      account: accountSchema.extend({
+        id: z.uuid(),
+        opening: z.int().min(-limit).max(limit),
+      }),
+      original: identity.nullable(),
+    }),
+  ]),
+});
+
+async function readSpace(tx: Transaction, spaceId: string, group: Group) {
+  const accounts = accountListSchema.parse(
+    (
+      await tx.account.findMany({
+        where: { spaceId },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      })
+    ).map((a) => ({ ...a, group, opening: Number(a.opening) })),
+  );
+  const labels = labelsSchema.parse(
+    (
+      await tx.label.findMany({ where: { spaceId }, orderBy: { name: "asc" } })
+    ).map((a) => ({ ...a, group })),
+  );
+  const rows = await tx.operation.findMany({
+    where: { spaceId },
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
+  });
+  const entries = readEntries(
+    JSON.stringify(
+      rows.map((row) => ({
+        group,
+        id: row.id,
+        accountId: row.accountId,
+        time: row.occurredAt.getTime(),
+        category: row.category,
+        amount: Number(row.amount),
+        note: row.note ?? undefined,
+        to: row.targetId ?? undefined,
+        received: row.received === null ? undefined : Number(row.received),
+      })),
+    ),
+    labels,
+  );
+  return { accounts, labels, entries };
+}
+
+export function snapshot(db: Database, personId: string) {
+  return db.$transaction(
+    async (tx) => {
+      const memberships = await tx.membership.findMany({
+        where: { personId },
+        include: { space: true },
+      });
+      const spaces = [];
+      for (const { spaceId, kind, role, space } of memberships) {
+        const book = await readSpace(tx, spaceId, kind);
+        spaces.push({
+          id: spaceId,
+          kind,
+          role,
+          revision: space.revision,
+          ...book,
+        });
+      }
+      return { spaces };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+}
+
+export async function lockSpace(
+  tx: Transaction,
+  spaceId: string,
+  personId: string,
+) {
+  const member = await tx.membership.findUnique({
+    where: { personId_spaceId: { spaceId, personId } },
+  });
+  if (!member) throw new NotFoundException();
+  await tx.$queryRaw`SELECT id FROM "Space" WHERE id=${spaceId}::uuid FOR UPDATE`;
+  const current = await tx.membership.findUnique({
+    where: { personId_spaceId: { spaceId, personId } },
+    include: { space: true },
+  });
+  if (!current) throw new NotFoundException();
+  return current;
+}
+
+type Action = z.infer<typeof changeSchema>["action"];
+async function write(
+  tx: Transaction,
+  spaceId: string,
+  kind: Group,
+  action: Action,
+) {
+  const book = await readSpace(tx, spaceId, kind);
+  if (action.type === "account") {
+    const { account, original } = action;
+    const { id, group, ...data } = account;
+    const current = book.accounts.find((a) => a.id === id);
+    if (
+      group !== kind ||
+      (original
+        ? original.id !== id || current?.currency !== data.currency
+        : !!current)
+    )
+      throw new BadRequestException();
+    const accounts = original
+      ? book.accounts.map((a) => (a.id === id ? account : a))
+      : [...book.accounts, account];
+    balances(accountListSchema.parse(accounts), book.entries);
+    if (original)
+      await tx.account.update({ where: { spaceId_id: { spaceId, id } }, data });
+    else await tx.account.create({ data: { ...data, spaceId, id } });
+    return id;
+  }
+  const newLabel = action.type === "delete" ? undefined : action.newLabel;
+  if (newLabel) {
+    const row =
+      action.type === "add"
+        ? action.entry
+        : action.type === "edit"
+          ? action.fields
+          : null;
+    if (
+      !row ||
+      row.to ||
+      row.category !== newLabel.name ||
+      newLabel.group !== kind ||
+      newLabel.kind !== (row.amount > 0 ? "income" : "expense")
+    )
+      throw new BadRequestException();
+    book.labels = labelsSchema.parse([...book.labels, newLabel]);
+    await tx.label.create({
+      data: { spaceId, kind: newLabel.kind, name: newLabel.name },
+    });
+  }
+  const id = action.type === "add" ? action.entry.id : action.original.id;
+  const original = book.entries.find((row) => row.id === id);
+  const where = { spaceId_id: { spaceId, id } };
+  if (action.type === "delete") {
+    if (!original) throw new NotFoundException();
+    await tx.operation.delete({ where });
+    return id;
+  }
+  if (action.type === "edit" && !original) throw new NotFoundException();
+  const next = changeEntries(
+    book.entries,
+    action.type === "add"
+      ? {
+          type: "add",
+          entry: { ...action.entry, group: kind, time: Date.now() },
+        }
+      : { type: "edit", original: original!, fields: action.fields },
+    book.labels,
+  );
+  balances(book.accounts, next);
+  const entry: Entry = next.find((item) => item.id === id)!;
+  const data = {
+    accountId: entry.accountId,
+    amount: entry.amount,
+    category: entry.category,
+    note: entry.note ?? null,
+    targetId: entry.to ?? null,
+    received: entry.received ?? null,
+  };
+  if (action.type === "add")
+    await tx.operation.create({
+      data: { ...data, id, spaceId, occurredAt: new Date(entry.time) },
+    });
+  else await tx.operation.update({ where, data });
+  return id;
+}
+
+export async function mutate(db: Database, actorId: string, body: unknown) {
+  const parsed = changeSchema.safeParse(body);
+  if (!parsed.success) throw new BadRequestException();
+  const { spaceId, revision, requestId, action } = parsed.data;
+  const fingerprint = digest(JSON.stringify(parsed.data));
+  return db.$transaction(async (tx) => {
+    const { space } = await lockSpace(tx, spaceId, actorId);
+    const previous = await tx.mutation.findUnique({
+      where: { spaceId_actorId_requestId: { spaceId, actorId, requestId } },
+    });
+    if (previous) {
+      if (previous.fingerprint !== fingerprint) throw new ConflictException();
+      return { duplicate: true };
+    }
+    if (space.revision !== revision) throw new ConflictException();
+    const targetId = await write(tx, spaceId, space.kind, action);
+    await tx.mutation.create({
+      data: {
+        actorId,
+        spaceId,
+        requestId,
+        fingerprint,
+        action: action.type,
+        targetId,
+      },
+    });
+    await tx.space.update({
+      where: { id: spaceId },
+      data: { revision: { increment: 1 } },
+    });
+    return { duplicate: false };
+  });
+}

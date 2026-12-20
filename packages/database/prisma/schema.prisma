@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated"
+  moduleFormat = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SpaceKind {
+  personal
+  family
+}
+
+enum Role {
+  owner
+  member
+}
+
+model Person {
+  id String @id @default(uuid()) @db.Uuid
+  telegramId String @unique
+  memberships Membership[]
+  sessions Session[]
+  changes Mutation[]
+}
+
+model Session {
+  digest String @id
+  personId String @db.Uuid
+  person Person @relation(fields:[personId],references:[id],onDelete:Cascade)
+  expires DateTime @db.Timestamptz
+  @@index([expires])
+}
+
+model Space {
+  id String @id @default(uuid()) @db.Uuid
+  kind SpaceKind
+  revision Int @default(0)
+  members Membership[]
+  accounts Account[]
+  labels Label[]
+  changes Mutation[]
+  @@unique([id,kind])
+}
+
+model Membership {
+  personId String @db.Uuid
+  spaceId String @db.Uuid
+  kind SpaceKind
+  role Role
+  person Person @relation(fields:[personId],references:[id])
+  space Space @relation(fields:[spaceId,kind],references:[id,kind],onDelete:Cascade)
+  @@id([personId,spaceId])
+  @@unique([personId,kind])
+}
+
+model Account {
+  id String @db.Uuid
+  spaceId String @db.Uuid
+  space Space @relation(fields:[spaceId],references:[id],onDelete:Cascade)
+  name String @db.VarChar(32)
+  kind String
+  currency String @db.Char(3)
+  opening BigInt
+  source Operation[] @relation("source")
+  target Operation[] @relation("target")
+  @@id([spaceId,id])
+  @@unique([spaceId,name])
+}
+
+model Label {
+  spaceId String @db.Uuid
+  space Space @relation(fields:[spaceId],references:[id],onDelete:Cascade)
+  kind String
+  name String @db.VarChar(32)
+  @@id([spaceId,kind,name])
+}
+
+model Operation {
+  id String @db.Uuid
+  spaceId String @db.Uuid
+  accountId String @db.Uuid
+  targetId String? @db.Uuid
+  account Account @relation("source",fields:[spaceId,accountId],references:[spaceId,id],onDelete:Cascade)
+  target Account? @relation("target",fields:[spaceId,targetId],references:[spaceId,id],onDelete:Restrict)
+  category String @db.VarChar(32)
+  note String? @db.VarChar(120)
+  amount BigInt
+  received BigInt?
+  occurredAt DateTime @db.Timestamptz
+  @@id([spaceId,id])
+  @@index([spaceId,occurredAt])
+}
+
+model Mutation {
+  requestId String @db.Uuid
+  spaceId String @db.Uuid
+  actorId String @db.Uuid
+  space Space @relation(fields:[spaceId],references:[id],onDelete:Cascade)
+  actor Person @relation(fields:[actorId],references:[id])
+  fingerprint String
+  action String
+  targetId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz
+  @@id([spaceId,actorId,requestId])
+}
