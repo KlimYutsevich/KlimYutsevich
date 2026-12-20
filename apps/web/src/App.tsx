@@ -15,8 +15,8 @@ import {
   Ellipsis,
   type LucideIcon,
 } from "lucide-react";
-import type { Entry, Group } from "@finlad/finance";
-import { groups, loadDemo, overview } from "./demo";
+import type { Entry, Group, Change } from "@finlad/finance";
+import { groups, loadDemo, overview, key } from "./demo";
 import { Editor } from "./Editor";
 
 const icons: Record<string, LucideIcon> = {
@@ -87,7 +87,9 @@ function Header({ earned }: { earned: boolean }) {
 function History({
   rows,
   masked,
+  onEdit,
 }: {
+  onEdit: (row: Entry) => void;
   rows: ReturnType<typeof overview>["rows"];
   masked: boolean;
 }) {
@@ -103,38 +105,50 @@ function History({
         )}
       </div>
       <ul id="rows">
-        {(expanded ? rows : rows.slice(0, 4)).map(
-          ({ amount, category, time }, index) => {
-            const Icon = icons[category] ?? Ellipsis;
-            const caption =
-              time === null
-                ? "Пример"
-                : new Date(time).toLocaleString("ru-RU", {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  });
-            return (
-              <li
-                key={time ?? "example" + index}
-                className={amount > 0 ? "positive" : ""}
-              >
-                <i data-category={category}>
-                  <Icon size={22} />
-                </i>
-                <div>
-                  <span>{category}</span>
-                  <small>{caption}</small>
-                </div>
-                <b>
-                  {masked ? "" : amount > 0 ? "+" : "−"}
-                  {money(Math.abs(amount), masked)}
-                </b>
-              </li>
-            );
-          },
-        )}
+        {(expanded ? rows : rows.slice(0, 4)).map((row, index) => {
+          const { amount, category, time } = row;
+          const Icon = icons[category] ?? Ellipsis;
+          const caption =
+            time === null
+              ? "Пример"
+              : new Date(time).toLocaleString("ru-RU", {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+          return (
+            <li
+              key={row.time === null ? "example" + index : row.id}
+              className={amount > 0 ? "positive" : ""}
+            >
+              {row.time !== null && (
+                <button
+                  className="edit-row"
+                  disabled={masked}
+                  aria-label={"Изменить операцию · " + category}
+                  onClick={() => onEdit(row)}
+                />
+              )}
+              <i data-category={category}>
+                <Icon size={22} />
+              </i>
+              <div>
+                <span>{category}</span>
+                <small>{caption}</small>
+              </div>
+              <b>
+                {masked ? "" : amount > 0 ? "+" : "−"}
+                {money(Math.abs(amount), masked)}
+              </b>
+              {row.time !== null && !masked && (
+                <span className="chevron" aria-hidden="true">
+                  ›
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -145,7 +159,14 @@ export default function App() {
   const [masked, setMasked] = useState(false);
   const [{ entries, blocked }, setDemo] = useState(loadDemo);
   const [toast, setToast] = useState("");
-  const editor = useRef<HTMLDialogElement>(null);
+  const [editing, setEditing] = useState<Entry | null | undefined>(undefined);
+  useEffect(() => {
+    function refresh(e: StorageEvent) {
+      if (e.key === key || e.key === null) setDemo(loadDemo());
+    }
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, []);
   const { rows, balance, income, expense } = overview(group, entries);
 
   useEffect(() => {
@@ -154,12 +175,16 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toast, entries]);
 
-  function onSaved(next: Entry[]) {
+  function onSaved(next: Entry[], action: Change["type"]) {
     setDemo({ entries: next, blocked: false });
     setToast(
-      next.length === 1
-        ? "Получено достижение «Первый шаг»"
-        : "Операция сохранена",
+      action === "delete"
+        ? "Операция удалена"
+        : action === "edit"
+          ? "Изменения сохранены"
+          : next.length === 1
+            ? "Получено достижение «Первый шаг»"
+            : "Операция сохранена",
     );
     window.Telegram?.WebApp.HapticFeedback?.notificationOccurred("success");
   }
@@ -217,21 +242,25 @@ export default function App() {
           ? "Не удалось прочитать демо. Показаны примеры. Запись отключена."
           : "Демо хранится в этом браузере. Используй вымышленные суммы."}
       </p>
-      <History key={group} rows={rows} masked={masked} />
+      <History onEdit={setEditing} key={group} rows={rows} masked={masked} />
       <footer>
         <button
           className="primary"
           id="add"
           disabled={blocked}
-          onClick={() => {
-            editor.current?.showModal();
-            editor.current?.querySelector("input")?.focus();
-          }}
+          onClick={() => setEditing(null)}
         >
           <Plus size={22} /> Добавить операцию
         </button>
       </footer>
-      <Editor group={group} dialog={editor} onSaved={onSaved} />
+      {editing !== undefined && (
+        <Editor
+          group={group}
+          original={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={onSaved}
+        />
+      )}
       <div id="toast" role="status">
         {toast}
       </div>

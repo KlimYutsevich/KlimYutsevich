@@ -49,3 +49,42 @@ test("Повреждённые записи не включаются в бал�
   );
   assert.deepEqual(readEntries(null), []);
 });
+
+import { changeEntries, StaleEntry } from "./ledger";
+
+const oldRow = { group: "personal", amount: -200, category: "Кафе", time: 100 };
+const twins = readEntries(JSON.stringify([oldRow, oldRow]));
+test("У одинаковых старых записей разные стабильные идентификаторы", () => {
+  const remaining = changeEntries(twins, {
+    type: "delete",
+    original: twins[0],
+  });
+  assert.deepEqual(readEntries(JSON.stringify(remaining)), [twins[1]]);
+  assert.notEqual(twins[0].id, twins[1].id);
+  assert.throws(() => readEntries(JSON.stringify([twins[0], twins[0]])));
+});
+test("Исправление сохраняет дату, пространство и порядок, устаревшие правки отклоняются", () => {
+  const edit = {
+    type: "edit",
+    original: twins[1],
+    fields: { amount: 450, category: "Подарок" },
+  } as const;
+  const updated = changeEntries(twins, edit);
+  assert.deepEqual(updated, [twins[0], { ...twins[1], ...edit.fields }]);
+  assert.throws(() => changeEntries(updated, edit), StaleEntry);
+  assert.throws(
+    () => changeEntries(updated, { type: "delete", original: twins[1] }),
+    StaleEntry,
+  );
+  assert.throws(
+    () =>
+      changeEntries(twins, {
+        type: "delete",
+        original: { ...twins[1], group: "family" },
+      }),
+    StaleEntry,
+  );
+  assert.throws(() =>
+    changeEntries(twins, { ...edit, fields: { amount: 10, category: "Кафе" } }),
+  );
+});

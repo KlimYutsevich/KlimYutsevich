@@ -1,5 +1,7 @@
 import {
   readEntries,
+  changeEntries,
+  type Change,
   summarize,
   type Group,
   type Entry,
@@ -27,7 +29,7 @@ export const groups = {
   },
 } as const;
 
-const key = "finlad.demo.v1";
+export const key = "finlad.demo.v1";
 
 export function loadDemo() {
   try {
@@ -49,9 +51,13 @@ export function overview(group: Group, entries: Entry[]) {
   return { rows, ...summarize(opening, rows) };
 }
 
-export function saveEntry(entry: Entry) {
-  const next = [entry, ...readEntries(localStorage.getItem(key))];
-  overview(entry.group, next);
-  localStorage.setItem(key, JSON.stringify(next));
-  return next;
+export async function saveChange(change: Change) {
+  function commit() {
+    const next = changeEntries(readEntries(localStorage.getItem(key)), change);
+    for (const group of ["personal", "family"] as const) overview(group, next);
+    localStorage.setItem(key, JSON.stringify(next));
+    return next;
+  }
+
+  return navigator.locks ? navigator.locks.request(key, commit) : commit();
 }

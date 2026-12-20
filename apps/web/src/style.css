@@ -57,7 +57,7 @@ i[data-category="Продукты"] { color: #7541c7; background: #f1eaff }
 .positive i { background: #dcf8ef }
 li small { display: block; color: #6a7589; margin-top: 4px; font-size: 12px; font-weight: 400 }
 li b { margin-left: auto; overflow-wrap: anywhere; text-align: right }
-footer, #toast { position: fixed; left: 50%; transform: translateX(-50%); width: min(100%, 520px) }
+footer, #toast { position: fixed; z-index: 2; left: 50%; transform: translateX(-50%); width: min(100%, 520px) }
 footer { bottom: 0; padding: 20px 16px var(--safe); background: linear-gradient(transparent, #f5f6fa 25%) }
 .primary { justify-content: center; gap: 7px; color: white; background: var(--blue); width: 100%; height: 55px; border-radius: 17px; box-shadow: 0 6px 14px #245dea22 }
 .primary span { font-size: 23px; font-weight: 400 }
@@ -76,3 +76,13 @@ input { font-size: 26px }
 #toast:not(:empty) { bottom: calc(70px + var(--safe)); width: max-content; max-width: 94%; background: #19263f; color: white; padding: 12px 16px; border-radius: 14px; font-size: 14px; pointer-events: none }
 .stats svg { width: 14px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: middle }
 h1.compact { font-size: clamp(20px, 5.6vw, 29px) }
+li { position: relative; scroll-margin-bottom: calc(100px + var(--safe)) }
+.edit-row { position: absolute; inset: 0; width: 100% }
+.edit-row:enabled:active { background: #1861dd0c }
+.chevron { color: #78839a; font-size: 23px; margin-left: -6px }
+.remove { display: flex; align-items: center; justify-content: center; height: 48px; gap: 7px; color: #be2843; margin: 6px auto 0 }
+#confirm { margin: auto; width: min(390px, 92%); border-radius: 24px; padding: 22px }
+#confirm p { margin-top: 12px; line-height: 1.4; color: #526179 }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px }
+.actions button { background: #edf2fa; min-height: 46px }
+.actions .danger { color: white; background: #bf2542 }

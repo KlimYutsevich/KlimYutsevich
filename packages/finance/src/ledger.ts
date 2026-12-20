@@ -36,6 +36,7 @@ export function summarize(
 
 const entrySchema = z
   .object({
+    id: z.string().min(1).optional(),
     group: z.enum(["personal", "family"]),
     amount: z.int().refine((value) => value !== 0),
     time: z.int().refine((time) => Number.isFinite(new Date(time).getTime())),
@@ -45,10 +46,54 @@ const entrySchema = z
     categories[row.amount > 0 ? "income" : "expense"].includes(row.category),
   );
 
-export type Entry = z.infer<typeof entrySchema>;
+export type Entry = z.infer<typeof entrySchema> & { id: string };
 export type Group = Entry["group"];
 
 const ledger = z.array(entrySchema);
 export function readEntries(raw: string | null): Entry[] {
-  return ledger.parse(JSON.parse(raw ?? "[]"));
+  // Legacy arrays have no IDs. Equal amounts and timestamps are valid.
+  const entries = ledger.parse(JSON.parse(raw ?? "[]")).map((row, i) => ({
+    ...row,
+    id: row.id ?? `legacy-${i}`,
+  }));
+  if (new Set(entries.map((row) => row.id)).size !== entries.length)
+    throw new Error("Duplicate entry id");
+  return entries;
+}
+
+export type Change =
+  | { type: "add"; entry: Entry }
+  | {
+      type: "edit";
+      original: Entry;
+      fields: Pick<Entry, "amount" | "category">;
+    }
+  | { type: "delete"; original: Entry };
+
+export class StaleEntry extends Error {}
+
+export function changeEntries(entries: Entry[], change: Change): Entry[] {
+  if (change.type === "add") {
+    if (entries.some((row) => row.id === change.entry.id))
+      throw new StaleEntry();
+    entrySchema.parse(change.entry);
+    return [change.entry, ...entries];
+  }
+  const old = change.original;
+  const i = entries.findIndex((row) => row.id === old.id);
+  const current = entries[i];
+  if (
+    !current ||
+    current.group !== old.group ||
+    current.time !== old.time ||
+    current.amount !== old.amount ||
+    current.category !== old.category
+  )
+    throw new StaleEntry();
+  if (change.type === "delete")
+    return entries.filter((row) => row.id !== old.id);
+  const { amount, category } = change.fields;
+  const next = { ...current, amount, category };
+  entrySchema.parse(next);
+  return entries.map((row) => (row.id === old.id ? next : row));
 }

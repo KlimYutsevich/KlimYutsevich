@@ -19,6 +19,7 @@ with sync_playwright() as pw:
     assert page.inner_text("#error")
     page.fill("#amount", "25,51")
     page.click("#form .primary")
+    page.wait_for_selector("#editor", state="detached")
     assert page.locator(".earned").count() == 1
     page.reload()
     assert page.inner_text("#balance") == before
@@ -34,6 +35,7 @@ with sync_playwright() as pw:
     page.click("[data-kind=income]")
     page.fill("#amount", "300")
     page.click("#form .primary")
+    page.wait_for_selector("#editor", state="detached")
     assert "44474,49" in "".join(page.inner_text("#balance").split())
     page.click("#more")
     assert page.locator("li").count() == 5
@@ -55,6 +57,7 @@ with sync_playwright() as pw:
     page.click("#add")
     page.fill("#amount", "1")
     page.click("#form .primary")
+    page.wait_for_selector("#editor", state="detached")
     page.reload()
     assert "125126,16" in "".join(page.inner_text("#balance").split())
     page.evaluate("localStorage.setItem('finlad.demo.v1', '{')")
