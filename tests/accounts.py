@@ -1,4 +1,5 @@
 """Exercise both legs of a transfer, without using the JS finance module."""
+import os
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -15,7 +16,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
     page = browser.new_page(viewport={"width": 360, "height": 720}, is_mobile=True, has_touch=True)
     page.set_default_timeout(5000)
-    page.goto("http://127.0.0.1:8080")
+    page.goto(os.getenv("FINLAD_TEST_URL", "http://127.0.0.1:8080"))
     page.click("#add")
     page.click("[data-kind=transfer]")
     expect(page.locator("#form .primary")).to_be_disabled()

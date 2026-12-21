@@ -1,4 +1,5 @@
 """Run against the local demo in a fresh Chromium context."""
+import os
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -7,7 +8,7 @@ with sync_playwright() as pw:
     page.set_default_timeout(3000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto("http://127.0.0.1:8080")
+    page.goto(os.getenv("FINLAD_TEST_URL", "http://127.0.0.1:8080"))
     page.wait_for_selector("li")
     page.screenshot(path="/tmp/finlad.png")
     assert not page.locator(".earned").count()

@@ -119,3 +119,13 @@ li b { flex-shrink: 0; max-width: 46% }
 .spacer { height: 16px }
 .status { text-align: center; padding-top: 20vh }
 .status p { margin: 14px 0 24px; color: #53617a; line-height: 1.5 }
+#family-menu { margin-left:auto; gap:6px; font-size:13px }
+#family-menu + #award { margin-left: 0 }
+.family-panel input { font-size:16px }
+.family-panel .helper { margin: 14px 0 }
+.member { display:flex; justify-content:space-between; align-items:center; gap:8px; padding: 10px 0; border-top: 1px solid #e7eaf1 }
+.member span,.family-panel h2 { overflow-wrap:anywhere }
+.member small { display:block; margin-top:4px; color:#526179 }
+.member .remove { margin:0; font-size:14px }
+.invite { padding:14px 12px 0; background:#edf4ff; border-radius:14px; text-align:center }
+.invite code { display:block; font-size:16px; user-select:all; overflow-wrap:anywhere }

@@ -1,4 +1,5 @@
 """Corrections, deletion and stale writes in two independent tabs."""
+import os
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -17,7 +18,7 @@ with sync_playwright() as pw:
     context = browser.new_context(viewport={"width": 320, "height": 568}, is_mobile=True, has_touch=True)
     context.set_default_timeout(4000)
     page = context.new_page()
-    page.goto("http://127.0.0.1:8080")
+    page.goto(os.getenv("FINLAD_TEST_URL", "http://127.0.0.1:8080"))
     expect(page.locator("#rows li")).to_have_count(4)
     assert page.locator(".edit-row").count() == 0
     before = balance(page)

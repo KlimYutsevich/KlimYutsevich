@@ -1,4 +1,6 @@
 import "reflect-metadata";
+import { family } from "./family";
+import { liveUpdates } from "./live";
 import {
   Controller,
   Module,
@@ -45,6 +47,7 @@ class SafeErrors implements ExceptionFilter {
 
 export async function createServer(db: Database, botToken: string) {
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
+  const { io, notify } = liveUpdates(db);
   @Controller("api")
   class ControllerV1 {
     @Get("health")
@@ -63,7 +66,23 @@ export async function createServer(db: Database, botToken: string) {
     async logout(@Headers("authorization") header: string) {
       const session = await authenticate(db, header);
       await db.session.deleteMany({ where: { digest: session.digest } });
+      io.in(session.digest).disconnectSockets(true);
       return { ok: true };
+    }
+
+    @Post("family")
+    @Header("Cache-Control", "no-store")
+    async household(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      const result = await family(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+      );
+      await notify(result.spaceId, result.removed);
+      return { code: result.code, expires: result.expires };
     }
 
     @Get("book")
@@ -77,7 +96,13 @@ export async function createServer(db: Database, botToken: string) {
       @Headers("authorization") header: string,
       @Body() body: unknown,
     ) {
-      return mutate(db, (await authenticate(db, header)).personId, body);
+      const { spaceId, duplicate } = await mutate(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+      );
+      if (!duplicate) await notify(spaceId);
+      return { duplicate };
     }
   }
   @Module({ controllers: [ControllerV1] })
@@ -86,6 +111,7 @@ export async function createServer(db: Database, botToken: string) {
     logger: false,
     abortOnError: false,
   });
+  io.attach(app.getHttpServer());
   app.useGlobalFilters(new SafeErrors());
   return app;
 }

@@ -42,7 +42,15 @@ const icons: Record<string, LucideIcon> = {
   Перевод: ArrowLeftRight,
 };
 
-function Header({ earned, demo }: { earned: boolean; demo: boolean }) {
+function Header({
+  earned,
+  demo,
+  familyMenu,
+}: {
+  earned: boolean;
+  demo: boolean;
+  familyMenu?: React.ReactNode;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -54,6 +62,7 @@ function Header({ earned, demo }: { earned: boolean; demo: boolean }) {
         </svg>
         <strong>FinLad</strong>
         {demo && <small>Демо</small>}
+        {familyMenu}
         <button
           id="award"
           aria-label="Достижения"
@@ -282,7 +291,13 @@ function History({
   );
 }
 
-export default function App({ remote }: { remote?: Book }) {
+export default function App({
+  remote,
+  familyMenu,
+}: {
+  remote?: Book;
+  familyMenu?: React.ReactNode;
+}) {
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
@@ -336,7 +351,11 @@ export default function App({ remote }: { remote?: Book }) {
 
   return (
     <main>
-      <Header demo={!remote} earned={entries.length > 0} />
+      <Header
+        familyMenu={familyMenu}
+        demo={!remote}
+        earned={entries.length > 0}
+      />
       {hasFamily && (
         <nav aria-label="Бюджет" className="switch">
           {(["personal", "family"] as const).map((value) => (

@@ -87,6 +87,58 @@ def check_personal(browser):
     print("Remote session, isolation and transaction lifecycle passed")
 
 
+def check_family(browser):
+    owner = open_page(browser, 710)
+    guest = open_page(browser, 711)
+    owner.set_viewport_size({"width": 320, "height": 640})
+    owner.click("#add")
+    owner.fill("#amount", "125")
+    owner.fill("#note", "Личный билет")
+    owner.click("#form .primary")
+    expect(owner.locator("#editor")).to_have_count(0)
+    owner.click("#family-menu")
+    owner.fill("#nickname", "Клим")
+    owner.click(".family-panel .primary")
+    expect(owner.locator("[data-group=family]")).to_be_visible()
+    owner.click("#family-menu")
+    owner.click("#issue")
+    code = owner.inner_text("#invite-code")
+    guest.click("#family-menu")
+    guest.get_by_text("По коду", exact=True).click()
+    guest.fill("#nickname", "Анна")
+    guest.fill("#join-code", code)
+    guest.click(".family-panel .primary")
+    expect(guest.locator("[data-group=family]")).to_be_visible()
+    expect(owner.locator(".member")).to_have_count(2)
+    expect(owner.locator("#invite-code")).to_have_count(0)
+    owner.click(".family-panel .close")
+    assert balance(owner) == "−125₽"
+    assert balance(guest) == "0₽"
+    for tab in [owner, guest]:
+        tab.click("[data-group=family]")
+        assert balance(tab) == "0₽"
+        assert "Личный билет" not in tab.inner_text("main")
+    guest.click("#add")
+    guest.fill("#amount", "55")
+    guest.fill("#note", "Общий билет")
+    guest.click("#form .primary")
+    expect(guest.locator("#editor")).to_have_count(0)
+    expect(owner.locator("#rows")).to_contain_text("Общий билет", timeout=5000)
+    assert balance(owner) == "−55₽"
+    guest.click(".edit-row")
+    owner.click("#family-menu")
+    owner.click(".member .remove")
+    owner.click(".family-panel .danger")
+    expect(guest.locator("[data-group=family]")).to_have_count(0, timeout=5000)
+    expect(guest.locator("#editor")).to_have_count(0)
+    assert balance(guest) == "0₽"
+    guest.reload()
+    assert balance(guest) == "0₽"
+    assert "Общий билет" not in guest.inner_text("main")
+    assert owner.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    print("Family join, WebSocket updates, privacy and revocation passed")
+
+
 if __name__ == "__main__":
     if os.getenv("FINLAD_DISPOSABLE_DB") != "1":
         raise RuntimeError("Use bash scripts/test-db.sh")
@@ -97,4 +149,5 @@ if __name__ == "__main__":
          sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
         check_personal(browser)
+        check_family(browser)
         browser.close()

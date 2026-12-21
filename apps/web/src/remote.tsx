@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { io } from "socket.io-client";
+import { FamilyPanel, familySchema } from "./Family";
 import { SaveContext } from "./writer";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
@@ -21,6 +24,8 @@ const spaceSchema = z.object({
   revision: z.int().nonnegative(),
   role: z.enum(["member", "owner"]),
   kind: z.enum(["personal", "family"]),
+  members: familySchema.shape.members.optional(),
+  invitation: familySchema.shape.invitation.optional(),
   accounts: accountListSchema,
   labels: labelsSchema,
   entries: z.array(z.unknown()),
@@ -76,6 +81,21 @@ export class Api {
     this.token = z.object({ token: z.string().min(1) }).parse(result).token;
     this.initData = "";
   }
+  subscribe(refresh: () => void) {
+    const socket = io({
+      path: "/api/live",
+      transports: ["websocket"],
+      auth: { token: this.token },
+    });
+    socket.on("connect", refresh);
+    socket.on("refresh", refresh);
+    socket.on("disconnect", (reason) => {
+      if (reason === "io server disconnect") refresh();
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }
   async snapshot() {
     if (!this.token) {
       this.opening ??= this.open().finally(() => {
@@ -94,7 +114,12 @@ export function Remote({ api }: { api: Api }) {
     retry: false,
     networkMode: "always",
     refetchOnWindowFocus: true,
+    refetchInterval: 30000,
   });
+  const { isSuccess, refetch } = query;
+  useEffect(() => {
+    if (isSuccess) return api.subscribe(() => void refetch());
+  }, [api, isSuccess, refetch]);
   if (query.isPending)
     return (
       <main className="status" role="status">
@@ -121,6 +146,24 @@ export function Remote({ api }: { api: Api }) {
     );
   }
   const { spaces, book } = query.data;
+  const shared = spaces.find((s) => s.kind === "family");
+  const family = shared ? familySchema.parse(shared) : undefined;
+  async function send(body: unknown) {
+    try {
+      return await api.request("family", body);
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      throw new Error(
+        status === 409
+          ? "Имя уже занято или ты уже состоишь в семье."
+          : status === 404 || status === 400
+            ? "Проверь код. Возможно, он уже использован или истёк."
+            : "Проверь подключение и права доступа.",
+      );
+    } finally {
+      await refetch();
+    }
+  }
   async function write(action: Action) {
     const { group } =
       action.type === "add"
@@ -151,7 +194,11 @@ export function Remote({ api }: { api: Api }) {
   }
   return (
     <SaveContext.Provider value={write}>
-      <App remote={book} />
+      <App
+        key={family?.id ?? "solo"}
+        remote={book}
+        familyMenu={<FamilyPanel family={family} send={send} />}
+      />
     </SaveContext.Provider>
   );
 }

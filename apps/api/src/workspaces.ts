@@ -117,6 +117,23 @@ export function snapshot(db: Database, personId: string) {
           role,
           revision: space.revision,
           ...book,
+          ...(kind === "family"
+            ? {
+                members: (
+                  await tx.membership.findMany({
+                    where: { spaceId },
+                    orderBy: { role: "asc" },
+                    select: { personId: true, nickname: true, role: true },
+                  })
+                ).map((m) => ({
+                  id: m.personId,
+                  name: m.nickname ?? "Участник",
+                  role: m.role,
+                  self: m.personId === personId,
+                })),
+                invitation: role === "owner" ? space.inviteUntil : null,
+              }
+            : {}),
         });
       }
       return { spaces };
@@ -241,7 +258,7 @@ export async function mutate(db: Database, actorId: string, body: unknown) {
     });
     if (previous) {
       if (previous.fingerprint !== fingerprint) throw new ConflictException();
-      return { duplicate: true };
+      return { duplicate: true, spaceId };
     }
     if (space.revision !== revision) throw new ConflictException();
     const targetId = await write(tx, spaceId, space.kind, action);
@@ -259,6 +276,6 @@ export async function mutate(db: Database, actorId: string, body: unknown) {
       where: { id: spaceId },
       data: { revision: { increment: 1 } },
     });
-    return { duplicate: false };
+    return { duplicate: false, spaceId };
   });
 }

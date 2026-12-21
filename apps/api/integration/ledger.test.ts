@@ -162,3 +162,67 @@ test("Concurrent writes, scope, rollback and request replay", async () => {
   ).toBe(201);
   expect((await personal(token)).entries).toHaveLength(1);
 }, 15000);
+
+test("Family invitation is single-use, private accounts stay separate and revocation is immediate", async () => {
+  const [owner, a, b] = await Promise.all([start(801), start(802), start(803)]);
+  const book = async (token: string) =>
+    (await (await call("book", token)).json()).spaces;
+  const familySpace = async (token: string) =>
+    (await book(token)).find((s: { kind: string }) => s.kind === "family");
+  const create = await call("family", owner, { type: "create", nickname: "А" });
+  expect(create.status).toBe(201);
+  const spaceId = (await familySpace(owner)).id;
+  const invite = async () =>
+    (await (await call("family", owner, { type: "invite", spaceId })).json())
+      .code;
+  const join = (token: string, code: string) =>
+    call("family", token, { type: "join", nickname: "Б", code });
+  const stale = await invite();
+  const code = await invite();
+  expect((await join(a, stale)).status).toBe(404);
+  const attempts = await Promise.all([join(a, code), join(b, code)]);
+  expect(attempts.map((x) => x.status).sort()).toEqual([201, 404]);
+  const member = attempts[0].ok ? a : b;
+  const shared = await familySpace(member);
+  expect(shared.members.length).toBe(2);
+  expect(
+    (await call("family", member, { type: "invite", spaceId })).status,
+  ).toBe(403);
+  const request = {
+    requestId: randomUUID(),
+    spaceId,
+    revision: 0,
+    action: {
+      type: "add",
+      entry: {
+        accountId: shared.accounts[0].id,
+        id: randomUUID(),
+        category: "Кафе",
+        amount: -421,
+      },
+    },
+  };
+  expect((await call("changes", member, request)).status).toBe(201);
+  expect((await familySpace(owner)).entries[0].amount).toBe(-421);
+  const memberId = shared.members.find((m: { self: boolean }) => m.self).id;
+  expect(
+    (await call("family", owner, { type: "remove", memberId, spaceId })).status,
+  ).toBe(201);
+  expect(await familySpace(member)).toBeUndefined();
+  expect((await call("changes", member, request)).status).toBe(404);
+  expect((await join(member, code)).status).toBe(404);
+  const expired = await invite();
+  await db.space.update({
+    where: { id: spaceId },
+    data: { inviteUntil: new Date(0) },
+  });
+  expect((await join(member, expired)).status).toBe(404);
+  const canceled = await invite();
+  await call("family", owner, { type: "cancel", spaceId });
+  expect((await join(member, canceled)).status).toBe(404);
+  expect((await join(member, await invite())).status).toBe(201);
+  expect(
+    (await call("family", member, { type: "leave", spaceId })).status,
+  ).toBe(201);
+  expect(await familySpace(member)).toBeUndefined();
+}, 20000);

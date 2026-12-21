@@ -1,4 +1,5 @@
 """Check personal category creation, isolation and history search."""
+import os
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -6,7 +7,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
     page = browser.new_page(viewport={"width": 320, "height": 568}, is_mobile=True, has_touch=True)
     page.set_default_timeout(5000)
-    page.goto("http://127.0.0.1:8080")
+    page.goto(os.getenv("FINLAD_TEST_URL", "http://127.0.0.1:8080"))
     page.click("#add")
     page.fill("#amount", "20")
     page.select_option("#category", value="")

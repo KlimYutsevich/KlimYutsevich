@@ -36,6 +36,8 @@ model Session {
 }
 
 model Space {
+  inviteHash String? @unique
+  inviteUntil DateTime? @db.Timestamptz
   id String @id @default(uuid()) @db.Uuid
   kind SpaceKind
   revision Int @default(0)
@@ -47,6 +49,7 @@ model Space {
 }
 
 model Membership {
+  nickname String? @db.VarChar(32)
   personId String @db.Uuid
   spaceId String @db.Uuid
   kind SpaceKind
