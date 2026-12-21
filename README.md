@@ -34,3 +34,7 @@ pnpm dev
 ## API и PostgreSQL
 
 [Запуск сервера, миграции и интеграционные проверки](docs/SERVER.md). Для проверки с чистой базой выполни `bash scripts/test-db.sh`.
+
+## Демо одним файлом
+
+После установки пакетов выполни `pnpm --filter @finlad/web build`, затем `node scripts/demo-html.mjs`. Файл `apps/web/dist/FinLad.html` содержит интерфейс и стили. В браузерах, запрещающих localStorage для локальных файлов, используй `pnpm dev`. Данные демо зависят от профиля браузера и адреса страницы.
