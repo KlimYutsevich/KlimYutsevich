@@ -1,5 +1,9 @@
+import { lazy, Suspense } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
+  ChartPie,
+  CalendarDays,
+  List,
   ArrowDownLeft,
   SlidersHorizontal,
   ArrowLeftRight,
@@ -30,6 +34,10 @@ import { money } from "./money";
 import { quote, type Currency } from "@finlad/finance";
 import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
+
+const Insights = lazy(() =>
+  import("./Insights").then((module) => ({ default: module.Insights })),
+);
 
 const icons: Record<string, LucideIcon> = {
   Кафе: Coffee,
@@ -98,11 +106,13 @@ function Header({
 }
 
 function History({
+  full = false,
   rows: all,
   masked,
   onEdit,
   wallets,
 }: {
+  full?: boolean;
   onEdit: (row: Entry) => void;
   wallets: Account[];
   rows: ReturnType<typeof overview>["rows"];
@@ -110,7 +120,7 @@ function History({
 }) {
   const currencies = new Map(wallets.map((a) => [a.id, a.currency]));
   const names = new Map(wallets.map((a) => [a.id, a.name]));
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(full);
   const [filtering, setFiltering] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
@@ -138,7 +148,7 @@ function History({
   return (
     <section>
       <div className="heading">
-        <h2>Операции</h2>
+        <h2>{full ? "Операции" : "Последние"}</h2>
         <button
           id="filters"
           className="text-button"
@@ -298,6 +308,7 @@ export default function App({
   remote?: Book;
   familyMenu?: React.ReactNode;
 }) {
+  const [tab, setTab] = useState("home");
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
@@ -383,72 +394,139 @@ export default function App({
           ))}
         </div>
       )}
-      <section className="hero">
-        <div className="label">
-          Баланс {statements.length > 1 ? "в " + currency : ""}
-          <button
-            id="eye"
-            aria-label={masked ? "Показать суммы" : "Скрыть суммы"}
-            onClick={() => setMasked(!masked)}
-          >
-            {masked ? <EyeOff /> : <Eye />}
-          </button>
-        </div>
-        <h1
-          id="balance"
-          aria-live="polite"
-          className={!masked && Math.abs(balance) >= 100000000 ? "compact" : ""}
-        >
-          {money(balance, masked, currency)}
-        </h1>
-        <div className="stats">
-          <div>
-            <span className="in">
-              <ArrowDownLeft size={14} />
-            </span>
-            Доходы<b id="income">{money(income, masked, currency)}</b>
-          </div>
-          <div>
-            <span className="out">
-              <ArrowUpRight size={14} />
-            </span>
-            Расходы<b id="expense">{money(expense, masked, currency)}</b>
-          </div>
-        </div>
-      </section>
-      {!remote ? (
-        <p id="notice">
-          {blocked
-            ? "Не удалось прочитать демо. Показаны примеры. Запись отключена."
-            : "Демо хранится в этом браузере. Используй вымышленные суммы."}
-        </p>
-      ) : (
-        <div className="spacer" />
-      )}
-      <Accounts
-        key={"accounts-" + group}
-        group={group}
-        wallets={wallets}
-        masked={masked}
-        blocked={blocked}
-        onSaved={(book) => onSaved(book, "account")}
-      />
-      <History
-        wallets={wallets}
-        onEdit={setEditing}
-        key={group}
-        rows={rows}
-        masked={masked}
-      />
-      <footer>
+      {tab !== "home" && (
         <button
-          className="primary"
-          id="add"
-          disabled={blocked}
-          onClick={() => setEditing(null)}
+          className="visibility"
+          aria-label={masked ? "Показать суммы" : "Скрыть суммы"}
+          onClick={() => setMasked(!masked)}
         >
-          <Plus size={22} /> Добавить операцию
+          {masked ? <EyeOff size={20} /> : <Eye size={20} />}
         </button>
+      )}
+      {tab === "home" && (
+        <>
+          <section className="hero">
+            <div className="label">
+              Баланс {statements.length > 1 ? "в " + currency : ""}
+              <button
+                id="eye"
+                aria-label={masked ? "Показать суммы" : "Скрыть суммы"}
+                onClick={() => setMasked(!masked)}
+              >
+                {masked ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+            <h1
+              id="balance"
+              aria-live="polite"
+              className={
+                !masked && Math.abs(balance) >= 100000000 ? "compact" : ""
+              }
+            >
+              {money(balance, masked, currency)}
+            </h1>
+            <div className="stats">
+              <div>
+                <span className="in">
+                  <ArrowDownLeft size={14} />
+                </span>
+                Доходы<b id="income">{money(income, masked, currency)}</b>
+              </div>
+              <div>
+                <span className="out">
+                  <ArrowUpRight size={14} />
+                </span>
+                Расходы<b id="expense">{money(expense, masked, currency)}</b>
+              </div>
+            </div>
+          </section>
+          {!remote ? (
+            <p id="notice">
+              {blocked
+                ? "Не удалось прочитать демо. Показаны примеры. Запись отключена."
+                : "Демо хранится в этом браузере. Используй вымышленные суммы."}
+            </p>
+          ) : (
+            <div className="spacer" />
+          )}
+          <Accounts
+            key={"accounts-" + group}
+            group={group}
+            wallets={wallets}
+            masked={masked}
+            blocked={blocked}
+            onSaved={(book) => onSaved(book, "account")}
+          />
+        </>
+      )}
+      {tab === "home" || tab === "history" ? (
+        <History
+          full={tab === "history"}
+          wallets={wallets}
+          onEdit={setEditing}
+          key={group + tab}
+          rows={rows}
+          masked={masked}
+        />
+      ) : (
+        <Suspense fallback={<p role="status">Загружаем отчёт…</p>}>
+          <Insights
+            key={group + tab + currency}
+            rows={rows}
+            currency={currency}
+            wallets={wallets}
+            calendar={tab === "calendar"}
+            masked={masked}
+            history={(items) => (
+              <History
+                wallets={wallets}
+                onEdit={setEditing}
+                rows={items}
+                masked={masked}
+                full
+              />
+            )}
+          />
+        </Suspense>
+      )}
+      <footer>
+        <nav className="dock" aria-label="Разделы">
+          {(
+            [
+              ["home", "Главная", House],
+              ["history", "История", List],
+              ["add", "Добавить", Plus],
+              ["analytics", "Аналитика", ChartPie],
+              ["calendar", "Календарь", CalendarDays],
+            ] as const
+          ).map(([id, label, Icon]) =>
+            id === "add" ? (
+              <button
+                key="add"
+                className="primary"
+                aria-label="Добавить операцию"
+                id="add"
+                disabled={blocked}
+                onClick={() => setEditing(null)}
+              >
+                <Plus size={26} />
+              </button>
+            ) : (
+              <button
+                key={id}
+                data-tab={id}
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => {
+                  setTab(id);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                <Icon size={21} />
+                {label}
+              </button>
+            ),
+          )}
+        </nav>
       </footer>
       {editing !== undefined && (
         <Editor

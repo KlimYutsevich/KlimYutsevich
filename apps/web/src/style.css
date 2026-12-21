@@ -129,3 +129,31 @@ li b { flex-shrink: 0; max-width: 46% }
 .member .remove { margin:0; font-size:14px }
 .invite { padding:14px 12px 0; background:#edf4ff; border-radius:14px; text-align:center }
 .invite code { display:block; font-size:16px; user-select:all; overflow-wrap:anywhere }
+footer { padding: 8px 0 var(--safe); border-top: 1px solid #e6e9f1; background: #ffffffef; backdrop-filter: blur(15px) }
+.dock { display:grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items:center }
+.dock button:not(#add) { display:grid; justify-items:center; gap:5px; font-size:clamp(10px,2.7vw,12px); letter-spacing:-.25px; padding:6px 0; color:#657083 }
+.dock button[aria-current]:not(#add) { color:var(--blue) }
+#add { width:48px; height:48px; border-radius:17px; margin:auto }
+.visibility { float:right; color:#53617a; width:40px; height:36px }
+.insights > h2 { padding:6px 0; margin-bottom:14px }
+.insights .stats { margin-bottom:14px }
+.month-bar { display:flex; align-items:center; justify-content:space-between; margin:4px 0 12px; text-transform:capitalize }
+.month-bar button { width:40px; height:40px; display:grid; place-items:center; color:var(--blue); background:white }
+.report-card, .calendar { background:white; border-radius:22px; padding:12px 14px; margin:12px 0 16px }
+.category-chart { width:224px; height:224px; position:relative; margin:0 auto 10px }
+.category-chart > div:last-child { position:absolute; inset:0; display:grid; align-content:center; text-align:center; pointer-events:none; gap:5px; padding:0 40px; overflow-wrap:anywhere }
+.category-chart small, .part small, .calendar small { color:#576783 }
+.category-chart b { font-size:18px; letter-spacing:-.5px }
+.part { display:flex; width:100%; align-items:center; min-height:46px; gap:9px; padding:6px; font-size:14px; font-weight:500; text-align:left }
+.part[aria-pressed=true] { background:#e9f2ff; box-shadow:none }
+.part span { margin-right:auto; overflow-wrap:anywhere }
+.part b { text-align:right; max-width:42%; overflow-wrap:anywhere }
+.part em,.calendar em { display:inline-block; width:10px; height:10px; border-radius:100%; flex-shrink:0 }
+.calendar { display:grid; grid-template-columns:repeat(7,1fr); gap:4px 1px; text-align:center; padding:14px 8px }
+.calendar small { margin-bottom:5px }
+.calendar button { display:grid; place-items:center; height:44px; font-size:14px; padding-top:6px }
+.calendar button[aria-pressed=true] { background:#e3edff; color:var(--blue)!important; box-shadow:none }
+.calendar span { display:flex; gap:3px; height:6px }
+.calendar em { width:6px; height:6px; background:#e75577 }
+.calendar em.gain { background:#0b9a76 }
+.insights .helper { margin-top:14px }
