@@ -1,3 +1,4 @@
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { type Assistant, suggest } from "./suggest";
 import "reflect-metadata";
 import { invoice, telegramUpdate, type Stars } from "./stars";
@@ -101,7 +102,7 @@ export async function createServer(
         (await authenticate(db, header)).personId,
         stars,
       );
-      return { ...book, ai: !!assistant };
+      return { ...book, ai: !!assistant, review: !!assistant?.review };
     }
 
     @Post("suggest")
@@ -120,8 +121,13 @@ export async function createServer(
     }
     @Post("billing/invoice")
     @Header("Cache-Control", "no-store")
-    async buy(@Headers("authorization") header: string) {
-      return invoice(db, (await authenticate(db, header)).personId, stars);
+    async buy(@Headers("authorization") header: string, @Body() body: unknown) {
+      return invoice(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+        stars,
+      );
     }
     @Post("telegram")
     @HttpCode(200)
@@ -149,7 +155,7 @@ export async function createServer(
   }
   @Module({ controllers: [ControllerV1] })
   class ApiModule {}
-  const app = await NestFactory.create(ApiModule, {
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule, {
     logger: false,
     abortOnError: false,
   });

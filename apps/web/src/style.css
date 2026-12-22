@@ -265,3 +265,8 @@ label.currency-confirm {
 .show-flow[aria-expanded=true] svg { transform: rotate(180deg) }
 .flow-empty { padding: 24px; text-align: center }
 .flow-empty svg { display: block; margin: 0 auto 12px; color: var(--blue) }
+
+.review-teaser { display:flex; align-items:center; gap:8px; border-radius:16px; background:white; color:#59667e; margin:14px 0; padding:14px; font-size:14px; font-weight:500 }
+.review-teaser svg { color: #7956cf }
+.review-teaser small { margin-left:auto; background:#f0ecff; color:#6346a2; border-radius:7px; padding:4px 8px }
+#month-review button { height: auto; min-height: 44px }

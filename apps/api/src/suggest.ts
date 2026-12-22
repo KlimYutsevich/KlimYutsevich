@@ -6,12 +6,19 @@ import {
 } from "@nestjs/common";
 import { z } from "zod";
 import type { Database } from "@finlad/database";
-import { classifier, type Classifier } from "@finlad/ai";
-import { descriptionSchema, suggestionSchema } from "@finlad/finance";
+import { classifier, reviewer, type Classifier } from "@finlad/ai";
+import {
+  descriptionSchema,
+  profileSchema,
+  focusSchema,
+  type ReviewMonth,
+  suggestionSchema,
+} from "@finlad/finance";
 import { type Stars, planAccess } from "./stars";
 
 export interface Assistant {
   classify: Classifier;
+  review?: ReviewMonth;
   daily: number;
 }
 export function assistantFromEnv(): Assistant | undefined {
@@ -25,7 +32,14 @@ export function assistantFromEnv(): Assistant | undefined {
     .safeParse(process.env.FINLAD_AI_DAILY);
   if (!key || !model || !daily.success)
     throw new Error("Missing AI configuration");
-  return { classify: classifier(key, model), daily: daily.data };
+  return {
+    classify: classifier(key, model),
+    daily: daily.data,
+    review:
+      process.env.FINLAD_AI_REVIEW_ENABLED === "1"
+        ? reviewer(key, model)
+        : undefined,
+  };
 }
 
 export async function suggest(
@@ -36,14 +50,15 @@ export async function suggest(
   stars?: Stars,
 ) {
   if (!assistant) throw new NotFoundException();
-  const { spaceId, description } = z
-    .object({
-      spaceId: z.uuid(),
-      description: descriptionSchema,
-      consent: z.literal(true),
-    })
-    .strict()
+  const base = z.object({ spaceId: z.uuid(), consent: z.literal(true) });
+  const input = z
+    .union([
+      base.extend({ description: descriptionSchema }).strict(),
+      base.extend({ profile: profileSchema }).strict(),
+    ])
     .parse(body);
+  const { spaceId } = input;
+  if ("profile" in input && !assistant.review) throw new NotFoundException();
   await db.$transaction(async (tx) => {
     const membership = await tx.membership.findUnique({
       where: { personId_spaceId: { personId, spaceId } },
@@ -60,8 +75,14 @@ export async function suggest(
     if (!calls) throw new HttpException("Daily limit", 429);
   });
   try {
+    if ("profile" in input)
+      return {
+        focus: focusSchema.parse(await assistant.review!(input.profile)),
+      };
     return {
-      suggestion: suggestionSchema.parse(await assistant.classify(description)),
+      suggestion: suggestionSchema.parse(
+        await assistant.classify(input.description),
+      ),
     };
   } catch {
     throw new ServiceUnavailableException();

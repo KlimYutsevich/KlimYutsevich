@@ -244,9 +244,11 @@ function AccountDialog({
                 setOpening("0");
                 setName("");
                 setError("");
-                dialog.current
-                  ?.querySelector<HTMLSelectElement>("#currency")
-                  ?.focus();
+                requestAnimationFrame(() =>
+                  dialog.current
+                    ?.querySelector<HTMLInputElement>("#account-name")
+                    ?.focus(),
+                );
               }}
             >
               Создать счёт в другой валюте
@@ -262,9 +264,9 @@ function AccountDialog({
               onChange={(e) => setConfirmed(e.target.checked)}
             />
             <span>
-              Исправить {account.currency} на {currency} без пересчёта по курсу.
-              Числа в остатке и истории сохранятся. Операций в истории —{" "}
-              {edit.count}.
+              Заменить {account.currency} на {currency} без пересчёта сумм.
+              {edit.count > 0 &&
+                " Валюта изменится и в истории. Операций — " + edit.count + "."}
             </span>
           </label>
         )}

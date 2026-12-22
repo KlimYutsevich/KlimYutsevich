@@ -8,6 +8,7 @@ import { z } from "zod";
 import {
   StaleEntry,
   suggestionSchema,
+  focusSchema,
   accountListSchema,
   labelsSchema,
   readEntries,
@@ -41,10 +42,11 @@ const spaceSchema = z.object({
 const responseSchema = z.object({
   spaces: z.array(spaceSchema),
   ai: z.boolean().default(false),
+  review: z.boolean().default(false),
 });
 
 export function parseSnapshot(data: unknown) {
-  const { spaces, ai } = responseSchema.parse(data);
+  const { spaces, ai, review } = responseSchema.parse(data);
   if (
     !spaces.some((s) => s.kind === "personal") ||
     new Set(spaces.map((s) => s.kind)).size !== spaces.length
@@ -74,7 +76,7 @@ export function parseSnapshot(data: unknown) {
     book.labels.push(...labels);
     book.budgets.push(...readBudgets(space.budgets, accounts, labels));
   }
-  return { book, spaces, ai };
+  return { book, spaces, ai, review };
 }
 
 export class Api {
@@ -185,16 +187,26 @@ export function Remote({ api }: { api: Api }) {
       await refetch();
     }
   }
-  async function buy() {
+  async function buy(price: number) {
     const app = window.Telegram?.WebApp;
     if (!app?.openInvoice) throw new Error("Telegram is required");
+    let invoice;
+    try {
+      invoice = await api.request("billing/invoice", { price });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        await refetch();
+        return "changed";
+      }
+      throw error;
+    }
     const { url } = z
       .object({
         url: z
           .string()
           .regex(/^https:\/\/t\.me\/(\$|invoice\/)[A-Za-z0-9_-]+$/),
       })
-      .parse(await api.request("billing/invoice", {}));
+      .parse(invoice);
     const status = await new Promise<string>((resolve) =>
       app.openInvoice!(url, resolve),
     );
@@ -238,6 +250,23 @@ export function Remote({ api }: { api: Api }) {
       <App
         key={family?.id ?? "solo"}
         remote={book}
+        review={(group) => {
+          const space = spaces.find((item) => item.kind === group);
+          if (
+            !space ||
+            !query.data.review ||
+            (space.access && !space.access.plus)
+          )
+            return;
+          return async (profile) => {
+            const result = await api.request("suggest", {
+              spaceId: space.id,
+              consent: true,
+              profile,
+            });
+            return z.object({ focus: focusSchema }).parse(result).focus;
+          };
+        }}
         assistant={(group) => {
           const space = spaces.find((item) => item.kind === group);
           if (!space || !query.data.ai || (space.access && !space.access.plus))

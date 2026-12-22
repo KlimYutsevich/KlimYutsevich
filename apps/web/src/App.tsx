@@ -1,3 +1,4 @@
+import type { ReviewMonth } from "@finlad/finance";
 import { categoryIcon, Tile } from "./Appearance";
 import { haptic } from "./telegram";
 import { downloadHistory } from "./export";
@@ -323,9 +324,11 @@ export default function App({
   remote,
   offer,
   assistant,
+  review,
   familyMenu,
 }: {
   remote?: Book;
+  review?: (group: Group) => ReviewMonth | undefined;
   assistant?: (group: Group) => Classify | undefined;
   offer?: (group: Group) => Offer | undefined;
   familyMenu?: React.ReactNode;
@@ -575,6 +578,7 @@ export default function App({
             currency={currency}
             wallets={wallets}
             calendar={tab === "calendar"}
+            review={review?.(group)}
             budgetProps={budgetProps}
             masked={masked}
             history={(items) => (

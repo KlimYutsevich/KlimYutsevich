@@ -23,8 +23,8 @@ export type Stars = Options & {
 export function starsFromEnv(token: string): Stars | undefined {
   if (process.env.FINLAD_STARS_ENABLED !== "1") return;
   const config = settings.safeParse({
-    price: process.env.FINLAD_STARS_PRICE,
-    free: process.env.FINLAD_FREE_PLANS,
+    price: process.env.FINLAD_STARS_PRICE || 99,
+    free: process.env.FINLAD_FREE_PLANS || 3,
     secret: process.env.TELEGRAM_WEBHOOK_SECRET,
     terms: process.env.FINLAD_TERMS_URL,
     support: process.env.FINLAD_SUPPORT,
@@ -65,7 +65,7 @@ async function active(tx: Transaction, personId: string) {
       expires: { gt: new Date() },
     },
     orderBy: { expires: "desc" },
-    select: { expires: true },
+    select: { expires: true, order: { select: { price: true } } },
   });
 }
 
@@ -83,15 +83,27 @@ export async function planAccess(
   return {
     plus: !!charge,
     until: viewerId === owner.personId ? (charge?.expires ?? null) : null,
-    price: stars.price,
+    price:
+      viewerId === owner.personId && charge ? charge.order.price : stars.price,
     free: stars.free,
     terms: stars.terms,
     support: stars.support,
   };
 }
 
-export async function invoice(db: Database, personId: string, stars?: Stars) {
+export async function invoice(
+  db: Database,
+  personId: string,
+  body: unknown,
+  stars?: Stars,
+) {
   if (!stars) throw new NotFoundException();
+  const { price } = z
+    .object({ price: z.int().positive() })
+    .strict()
+    .parse(body);
+  // A stale offer must never open a differently priced Telegram invoice.
+  if (price !== stars.price) throw new ConflictException();
   const order = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Person" WHERE id=${personId}::uuid FOR UPDATE`;
     if (await active(tx, personId)) throw new ConflictException();

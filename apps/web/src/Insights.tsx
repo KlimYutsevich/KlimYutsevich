@@ -1,3 +1,4 @@
+import { MonthReview } from "./MonthReview";
 import { CashFlow } from "./CashFlow";
 import { useState } from "react";
 import { PieChart, Pie } from "recharts";
@@ -7,8 +8,13 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
 } from "lucide-react";
-import { summarize, type Account, type Currency } from "@finlad/finance";
-import { activity, split, type Period, type Rows } from "./analytics";
+import {
+  summarize,
+  type ReviewMonth,
+  type Account,
+  type Currency,
+} from "@finlad/finance";
+import { activity, monthKey, split, type Period, type Rows } from "./analytics";
 import { Budgets, type BudgetProps } from "./Budgets";
 import { money } from "./money";
 
@@ -29,6 +35,7 @@ interface Props {
   masked: boolean;
   calendar: boolean;
   budgetProps: BudgetProps;
+  review?: ReviewMonth;
   history: (rows: Rows) => React.ReactNode;
 }
 
@@ -96,6 +103,7 @@ export function Insights({
   masked,
   calendar,
   budgetProps,
+  review,
   history,
 }: Props) {
   const [date, setDate] = useState(() => new Date());
@@ -109,6 +117,15 @@ export function Insights({
     fill: colors[i % colors.length],
   }));
   const totals = summarize(0, filtered);
+  const limit = budgetProps.budgets.find(
+    (b) =>
+      b.group === budgetProps.group &&
+      b.currency === currency &&
+      !b.category &&
+      b.month === monthKey(date),
+  )?.amount;
+  const largest =
+    period === "month" && review ? split(filtered, false)[0] : undefined;
   const current = data.find((item) => item.name === selected);
   const total = income ? totals.income : totals.expense;
   const year = date.getFullYear();
@@ -286,6 +303,16 @@ export function Insights({
             </div>
           )}
         </>
+      )}
+      {!calendar && period === "month" && !masked && (
+        <MonthReview
+          key={JSON.stringify([year, month, limit, totals, largest, !!review])}
+          review={review}
+          income={totals.income}
+          expense={totals.expense}
+          largest={largest}
+          limit={limit}
+        />
       )}
       <p className="helper">
         Переводы между счетами исключены.{" "}

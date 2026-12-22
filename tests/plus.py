@@ -19,7 +19,15 @@ with sync_playwright() as pw:
     }}"""))
     page.route("**/api/session",lambda r:r.fulfill(json={"token":"test"}))
     page.route("**/api/book",lambda r:r.fulfill(json={"spaces":[space],"ai":True}))
-    page.route("**/api/billing/invoice",lambda r:r.fulfill(json={"url":"https://t.me/$test_invoice"}))
+    prices=[]
+    def invoice(route):
+        prices.append(route.request.post_data_json["price"])
+        if len(prices)==1:
+            access["price"]=99
+            route.fulfill(status=409,json={})
+        else:
+            route.fulfill(json={"url":"https://t.me/$test_invoice"})
+    page.route("**/api/billing/invoice",invoice)
     page.goto(os.getenv("FINLAD_TEST_URL","http://127.0.0.1:8080")+"/#tgWebAppVersion=8.0&tgWebAppData=test")
     page.click("#open-plan")
     page.click("#new-plan")
@@ -27,7 +35,11 @@ with sync_playwright() as pw:
     expect(page.locator("#plan-editor")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click("#buy-plus")
+    expect(page.locator("#buy-plus")).to_contain_text("99")
+    assert not page.evaluate("window.testLink")
+    page.click("#buy-plus")
     expect(page.locator("#plus-panel [role=status]")).to_contain_text("Ожидаем")
+    assert prices==[50,99]
     assert page.evaluate("window.testLink")=="https://t.me/$test_invoice"
     # The JS callback alone cannot activate extra plans.
     expect(page.locator("#plus-panel summary")).to_contain_text("1 из 1")

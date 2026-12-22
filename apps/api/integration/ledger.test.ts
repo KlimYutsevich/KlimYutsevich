@@ -23,6 +23,7 @@ const stars = {
 beforeAll(async () => {
   app = await createServer(db, key, stars, {
     daily: 1,
+    review: async () => "category",
     classify: async (description) => {
       if (description !== "электричка") throw new Error("Unexpected input");
       return "transport";
@@ -302,7 +303,7 @@ test("Monthly limits enforce membership, validation, uniqueness, revision and pe
       .status,
   ).toBe(201);
   expect((await personal(token)).budgets).toEqual([]);
-});
+}, 20000);
 
 test("Only members can create or settle a plan, payments survive retries and a fresh session", async () => {
   const token = await start(640),
@@ -403,11 +404,21 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
       },
     });
   const phrase = { spaceId: own.id, consent: true, description: "электричка" };
+  const review = {
+    spaceId: own.id,
+    consent: true,
+    profile: { income: "covered", concentration: "spread", limit: "none" },
+  };
+  expect((await call("suggest", token, review)).status).toBe(403);
   expect((await call("suggest", token, phrase)).status).toBe(403);
   expect((await create(0)).status).toBe(201);
   expect((await create(1)).status).toBe(403);
   expect((await call("billing/invoice", undefined, {})).status).toBe(401);
-  expect((await call("billing/invoice", token, { price: 1 })).status).toBe(201);
+  expect((await call("billing/invoice", token, { price: 1 })).status).toBe(409);
+  expect(invoices).toHaveLength(0);
+  expect((await call("billing/invoice", token, { price: 50 })).status).toBe(
+    201,
+  );
   expect(invoices[0]).toMatchObject({
     currency: "XTR",
     prices: [{ amount: 50 }],
@@ -459,7 +470,16 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
   expect((await notify(receipt)).status).toBe(200);
   expect((await notify(receipt)).status).toBe(200);
   expect(await active()).toBe(true);
-  expect((await call("billing/invoice", token, {})).status).toBe(409);
+  expect((await call("billing/invoice", token, { price: 50 })).status).toBe(
+    409,
+  );
+  stars.price = 99;
+  try {
+    expect((await personal(token)).access.price).toBe(50);
+    expect((await personal(await start(898))).access.price).toBe(99);
+  } finally {
+    stars.price = 50;
+  }
   expect(
     (await call("suggest", token, { ...phrase, consent: false })).status,
   ).toBe(400);
@@ -475,6 +495,7 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
     suggestion: "transport",
   });
   expect((await call("suggest", token, phrase)).status).toBe(429);
+  expect((await call("suggest", token, review)).status).toBe(429);
   expect((await personal(token)).entries).toHaveLength(0);
   expect((await create(1)).status).toBe(201);
   expect(

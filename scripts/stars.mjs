@@ -1,0 +1,75 @@
+import { pathToFileURL } from "node:url";
+
+export async function registerStars(env, request = fetch) {
+  const {
+    TELEGRAM_BOT_TOKEN: token,
+    TELEGRAM_WEBHOOK_SECRET: secret,
+    FINLAD_PUBLIC_URL: base,
+    FINLAD_TERMS_URL: terms,
+    FINLAD_SUPPORT: support,
+  } = env;
+  if (
+    !token ||
+    !/^[A-Za-z0-9_-]{32,256}$/.test(secret ?? "") ||
+    !/^[A-Za-z0-9_]{5,32}$/.test(support ?? "") ||
+    !/^https:\/\/[a-zA-Z0-9.-]+\/?$/.test(base ?? "") ||
+    !terms?.startsWith("https://")
+  )
+    throw Error("configuration");
+  const url = new URL("/api/telegram", base).href;
+  const options = () => ({
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  async function telegram(method, body = {}) {
+    const response = await request(
+      "https://api.telegram.org/bot" + token + "/" + method,
+      {
+        ...options(),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    if (!response.ok) throw Error("telegram");
+    const result = await response.json();
+    if (result.ok !== true) throw Error("telegram");
+    return result.result;
+  }
+  const health = await request(new URL("/api/health", base).href, options());
+  if (!health.ok || (await health.json()).ok !== true) throw Error("health");
+  const previous = await telegram("getWebhookInfo");
+  if (previous?.url !== "" && previous?.url !== url) throw Error("occupied");
+  if (
+    (await telegram("setWebhook", {
+      url,
+      secret_token: secret,
+      allowed_updates: ["message", "pre_checkout_query"],
+      drop_pending_updates: false,
+    })) !== true
+  )
+    throw Error("telegram");
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  try {
+    if (process.argv[2] !== "--apply") throw Error("configuration");
+    await registerStars(process.env);
+    console.log("Telegram принял webhook. Проверь подписку в разделе «План».");
+  } catch (error) {
+    const messages = {
+      occupied:
+        "У бота другой webhook. Оставил его без изменений. Используй отдельного бота.",
+      configuration: "Проверь параметры Stars и явный флаг --apply.",
+      health: "Приложение недоступно по HTTPS. Проверь туннель.",
+    };
+    console.error(
+      messages[error.message] ??
+        "Не удалось подключить Stars. Проверь сеть, токен и HTTPS-адрес.",
+    );
+    process.exitCode = 1;
+  }
+}
