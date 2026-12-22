@@ -8,6 +8,8 @@ import {
 import { z } from "zod";
 import {
   accountListSchema,
+  currencyCorrectionSchema,
+  checkCurrencyEdit,
   finished,
   accountSchema,
   balances,
@@ -73,6 +75,7 @@ const changeSchema = z.object({
         opening: z.int().min(-limit).max(limit),
       }),
       original: identity.nullable(),
+      correction: currencyCorrectionSchema.optional(),
     }),
   ]),
 });
@@ -286,11 +289,10 @@ async function write(
     const current = book.accounts.find((a) => a.id === id);
     if (
       group !== kind ||
-      (original
-        ? original.id !== id || current?.currency !== data.currency
-        : !!current)
+      (original ? original.id !== id || !current : !!current)
     )
       throw new BadRequestException();
+    if (current) checkCurrencyEdit(book, current, account, action.correction);
     const accounts = original
       ? book.accounts.map((a) => (a.id === id ? account : a))
       : [...book.accounts, account];

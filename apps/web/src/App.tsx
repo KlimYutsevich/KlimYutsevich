@@ -546,7 +546,11 @@ export default function App({
             wallets={wallets}
             masked={masked}
             blocked={blocked}
-            onSaved={(book) => onSaved(book, "account")}
+            book={remote ?? demo!}
+            onSaved={(book, changed) => {
+              if (changed) setChosen((prev) => ({ ...prev, [group]: changed }));
+              onSaved(book, "account");
+            }}
           />
         </>
       )}

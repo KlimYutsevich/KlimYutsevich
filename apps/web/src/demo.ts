@@ -1,5 +1,7 @@
 import {
   readEntries,
+  checkCurrencyEdit,
+  type CurrencyCorrection,
   readPlans,
   checkReservation,
   changePlans,
@@ -68,7 +70,12 @@ export type Action =
   | Change
   | BudgetChange
   | PlanChange
-  | { type: "account"; account: Account; original: Account | null };
+  | {
+      type: "account";
+      account: Account;
+      original: Account | null;
+      correction?: CurrencyCorrection;
+    };
 
 export function overview(
   group: Group,
@@ -180,10 +187,11 @@ export function apply(book: Book, action: Action): Book {
       current.name !== original.name ||
       current.kind !== original.kind ||
       current.opening !== original.opening ||
-      current.currency !== account.currency)
+      current.currency !== original.currency)
   )
     throw new StaleEntry();
   if (!original && current) throw new StaleEntry();
+  if (current) checkCurrencyEdit(book, current, account, action.correction);
   const accounts = original
     ? book.accounts.map((a) => (a.id === account.id ? account : a))
     : [...book.accounts, account];

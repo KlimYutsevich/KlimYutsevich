@@ -215,3 +215,22 @@ footer { padding: 8px 0 var(--safe); border-top: 1px solid #e6e9f1; background: 
 #quick input { font-size: 17px }
 #quick summary { margin: 18px 0 10px; cursor: pointer; color: var(--blue); font-size: 14px }
 #quick p { overflow-wrap: anywhere; font-size:14px; line-height:1.45; margin-top:12px }
+
+label.currency-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #fff5df;
+  color: #70490e;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.currency-confirm input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #1668dc;
+}

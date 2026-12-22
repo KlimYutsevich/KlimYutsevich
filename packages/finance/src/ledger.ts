@@ -330,3 +330,59 @@ export function changeBudgets(
   return readBudgets(next, book.accounts, book.labels);
 }
 export * from "./phrase";
+
+export const currencyCorrectionSchema = z.object({
+  from: currencySchema,
+  count: z.int().nonnegative(),
+});
+export type CurrencyCorrection = z.infer<typeof currencyCorrectionSchema>;
+
+type CurrencyBook = {
+  accounts: Account[];
+  entries: Entry[];
+  plans: { accountId: string }[];
+  budgets: Budget[];
+};
+
+export function currencyEdit(book: CurrencyBook, account: Account) {
+  const { id, group, currency } = account;
+  const rows = book.entries.filter(
+    (row) => row.accountId === id || row.to === id,
+  );
+  const transfers = rows.some((row) => !!row.to);
+  const plans = book.plans.some((plan) => plan.accountId === id);
+  const lastForBudget =
+    !book.accounts.some(
+      (a) => a.id !== id && a.group === group && a.currency === currency,
+    ) && book.budgets.some((b) => b.group === group && b.currency === currency);
+  const reason: "transfer" | "plan" | "budget" | null = transfers
+    ? "transfer"
+    : plans
+      ? "plan"
+      : lastForBudget
+        ? "budget"
+        : null;
+  return {
+    reason,
+    count: rows.length,
+    confirm: !!account.opening || rows.length > 0,
+  };
+}
+
+// A correction changes the unit, never the number. Both channels check the
+// current ledger inside the write lock, even when the form was opened earlier.
+export function checkCurrencyEdit(
+  book: CurrencyBook,
+  current: Account,
+  next: Account,
+  correction?: CurrencyCorrection,
+) {
+  if (current.currency === next.currency) return;
+  const { reason, count, confirm } = currencyEdit(book, current);
+  if (
+    reason ||
+    (confirm &&
+      (correction?.from !== current.currency || correction.count !== count))
+  )
+    throw new RangeError("Invalid currency correction");
+}

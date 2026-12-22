@@ -117,3 +117,46 @@ test("Пользовательская категория привязана к 
     apply(next, { type: "add", entry: { ...entry, id: "z" }, newLabel }),
   ).toThrow();
 });
+
+test("Исправление валюты защищает обе стороны перевода, план и единственный счёт с лимитом", () => {
+  const linked = apply(book, { type: "add", entry: transfer });
+  for (const original of [book.accounts[0], second]) {
+    expect(() =>
+      apply(linked, {
+        type: "account",
+        account: { ...original, currency: "BYN" },
+        original,
+        correction: { from: "RUB", count: 1 },
+      }),
+    ).toThrow();
+  }
+  const fresh = readBook(null);
+  const original = fresh.accounts[0];
+  const change = {
+    type: "account",
+    account: { ...original, currency: "BYN" },
+    original,
+    correction: { from: "RUB", count: 0 },
+  } as const;
+  const budgets = [
+    {
+      id: "b",
+      group: original.group,
+      month: "2026-01",
+      category: "",
+      currency: original.currency,
+      amount: 500,
+    },
+  ];
+  expect(() => apply({ ...fresh, budgets }, change)).toThrow();
+  expect(apply({ ...book, budgets }, change).accounts[0].currency).toBe("BYN");
+  expect(() =>
+    apply(
+      {
+        ...fresh,
+        plans: [{ accountId: original.id } as (typeof fresh.plans)[number]],
+      },
+      change,
+    ),
+  ).toThrow();
+});

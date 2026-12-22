@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   parseAmount,
+  currencyEdit,
   currencySchema,
   type Currency,
   decimal,
@@ -29,10 +30,11 @@ const icons = {
 
 interface Props {
   group: Group;
+  book: Book;
   wallets: (Account & { balance: number })[];
   masked: boolean;
   blocked: boolean;
-  onSaved: (book: Book) => void;
+  onSaved: (book: Book, changed?: Currency) => void;
 }
 
 export function Accounts(props: Props) {
@@ -83,13 +85,24 @@ export function Accounts(props: Props) {
 }
 
 function AccountDialog({
-  account,
+  account: initial,
+  book,
   group,
   wallets,
   onSaved,
   close,
 }: Props & { account: Account | null; close: () => void }) {
   const saveChange = useWriter();
+  const [account, setAccount] = useState(initial);
+  const [confirmed, setConfirmed] = useState(false);
+  const edit = account && currencyEdit(book, account);
+  const reasons = {
+    transfer:
+      "Через этот счёт проходили переводы. Сохраняем валюту и историю курсов.",
+    plan: "С этим счётом связан финансовый план. Для него важна исходная валюта.",
+    budget:
+      "Это последний счёт в валюте с лимитами. Удали лимиты или добавь второй счёт в этой валюте.",
+  };
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     dialog.current?.showModal();
@@ -104,7 +117,10 @@ function AccountDialog({
   );
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const changed = account && account.currency !== currency;
+  const needsConfirmation = changed && edit?.confirm;
   async function save() {
+    if (pending || (needsConfirmation && !confirmed)) return;
     const clean = name.trim();
     if (!clean) return setError("Введи название счёта.");
     if (
@@ -127,6 +143,10 @@ function AccountDialog({
       const book = await saveChange({
         type: "account",
         original: account,
+        correction:
+          account && needsConfirmation && edit
+            ? { from: account.currency, count: edit.count }
+            : undefined,
         account: {
           id: account?.id ?? crypto.randomUUID(),
           group,
@@ -137,7 +157,7 @@ function AccountDialog({
         },
       });
       dialog.current?.close();
-      onSaved(book);
+      onSaved(book, changed ? currency : undefined);
     } catch (e) {
       setError(
         e instanceof StaleEntry
@@ -200,14 +220,53 @@ function AccountDialog({
           <select
             id="currency"
             value={currency}
-            disabled={!!account}
-            onChange={(e) => setCurrency(currencySchema.parse(e.target.value))}
+            disabled={!!edit?.reason || pending}
+            onChange={(e) => {
+              setCurrency(currencySchema.parse(e.target.value));
+              setConfirmed(false);
+            }}
           >
             {currencySchema.options.map((code) => (
               <option key={code}>{code}</option>
             ))}
           </select>
         </label>
+        {edit?.reason && (
+          <>
+            <p className="helper">{reasons[edit.reason]}</p>
+            <button
+              type="button"
+              className="text-button"
+              disabled={pending}
+              onClick={() => {
+                setAccount(null);
+                setOpening("0");
+                setName("");
+                setError("");
+                dialog.current
+                  ?.querySelector<HTMLSelectElement>("#currency")
+                  ?.focus();
+              }}
+            >
+              Создать счёт в другой валюте
+            </button>
+          </>
+        )}
+        {needsConfirmation && account && edit && (
+          <label className="currency-confirm">
+            <input
+              id="confirm-currency"
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            <span>
+              Исправить {account.currency} на {currency} без пересчёта по курсу.
+              Числа в остатке и истории сохранятся. Операций в истории —{" "}
+              {edit.count}.
+            </span>
+          </label>
+        )}
         <label>
           Начальный остаток, {currency}
           <input
@@ -221,7 +280,10 @@ function AccountDialog({
           Остаток до первой операции. Не считается доходом или расходом.
         </p>
         <p role="alert">{error}</p>
-        <button className="primary" disabled={pending}>
+        <button
+          className="primary"
+          disabled={pending || !!(needsConfirmation && !confirmed)}
+        >
           Сохранить счёт
         </button>
       </form>

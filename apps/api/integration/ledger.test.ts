@@ -525,3 +525,44 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
     ).status,
   ).toBe(201);
 }, 30000);
+
+test("Currency corrections require explicit confirmation and preserve minor units", async () => {
+  const token = await start(761);
+  const space = await personal(token);
+  const original = space.accounts[0];
+  const change = async (revision: number, action: unknown) =>
+    (
+      await call("changes", token, {
+        spaceId: space.id,
+        requestId: randomUUID(),
+        revision,
+        action,
+      })
+    ).status;
+  const usd = { ...original, currency: "USD" };
+  expect(await change(0, { type: "account", original, account: usd })).toBe(
+    201,
+  );
+  expect(
+    await change(1, {
+      type: "add",
+      entry: {
+        id: randomUUID(),
+        accountId: original.id,
+        category: "Кафе",
+        amount: -213,
+      },
+    }),
+  ).toBe(201);
+  const correction = { type: "account", original: usd, account: original };
+  expect(await change(2, correction)).toBe(400);
+  expect(
+    await change(2, { ...correction, correction: { from: "USD", count: 0 } }),
+  ).toBe(400);
+  expect(
+    await change(2, { ...correction, correction: { from: "USD", count: 1 } }),
+  ).toBe(201);
+  const book = await personal(token);
+  expect(book.entries[0].amount).toBe(-213);
+  expect(book.accounts[0].currency).toBe("RUB");
+});
