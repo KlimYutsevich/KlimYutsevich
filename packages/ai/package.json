@@ -1,0 +1,12 @@
+{
+  "name": "@finlad/ai",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@finlad/finance": "workspace:*",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": { "typescript": "~5.9.3" }
+}

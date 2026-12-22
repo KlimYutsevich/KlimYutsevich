@@ -17,6 +17,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@finlad/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@finlad/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -112,6 +115,19 @@ importers:
       vitest:
         specifier: ^4.0.0
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  packages/ai:
+    dependencies:
+      '@finlad/finance':
+        specifier: workspace:*
+        version: link:../finance
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
 
   packages/database:
     dependencies:

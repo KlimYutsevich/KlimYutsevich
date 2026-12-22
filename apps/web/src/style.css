@@ -211,3 +211,7 @@ footer { padding: 8px 0 var(--safe); border-top: 1px solid #e6e9f1; background: 
 .plus-panel a { color:var(--blue) }
 .plus-panel[open] { padding-bottom:12px }
 .plus-panel [role=status] { margin-top:12px }
+#quick-open { float: right; min-height: 34px; margin: -10px 0 0 auto; font-size: 13px }
+#quick input { font-size: 17px }
+#quick summary { margin: 18px 0 10px; cursor: pointer; color: var(--blue); font-size: 14px }
+#quick p { overflow-wrap: anywhere; font-size:14px; line-height:1.45; margin-top:12px }

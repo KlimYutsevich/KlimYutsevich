@@ -10,6 +10,7 @@
     "integration": "vitest run integration"
   },
   "dependencies": {
+    "@finlad/ai": "workspace:*",
     "@finlad/database": "workspace:*",
     "@finlad/finance": "workspace:*",
     "@nestjs/common": "^11.1.0",

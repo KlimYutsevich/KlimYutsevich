@@ -23,6 +23,7 @@ model Person {
   id String @id @default(uuid()) @db.Uuid
   telegramId String @unique
   orders StarOrder[]
+  aiUsage AiUsage?
   memberships Membership[]
   sessions Session[]
   changes Mutation[]
@@ -163,4 +164,11 @@ model StarCharge {
   expires DateTime? @db.Timestamptz
   refunded Boolean @default(false)
   @@index([orderId,expires])
+}
+
+model AiUsage {
+  personId String @id @db.Uuid
+  person Person @relation(fields:[personId],references:[id],onDelete:Cascade)
+  day DateTime @db.Date
+  calls Int
 }

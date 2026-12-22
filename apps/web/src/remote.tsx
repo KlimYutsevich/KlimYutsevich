@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   StaleEntry,
+  suggestionSchema,
   accountListSchema,
   labelsSchema,
   readEntries,
@@ -37,10 +38,13 @@ const spaceSchema = z.object({
   plans: z.array(z.unknown()),
   access: accessSchema.optional(),
 });
-const responseSchema = z.object({ spaces: z.array(spaceSchema) });
+const responseSchema = z.object({
+  spaces: z.array(spaceSchema),
+  ai: z.boolean().default(false),
+});
 
 export function parseSnapshot(data: unknown) {
-  const { spaces } = responseSchema.parse(data);
+  const { spaces, ai } = responseSchema.parse(data);
   if (
     !spaces.some((s) => s.kind === "personal") ||
     new Set(spaces.map((s) => s.kind)).size !== spaces.length
@@ -70,7 +74,7 @@ export function parseSnapshot(data: unknown) {
     book.labels.push(...labels);
     book.budgets.push(...readBudgets(space.budgets, accounts, labels));
   }
-  return { book, spaces };
+  return { book, spaces, ai };
 }
 
 export class Api {
@@ -234,6 +238,20 @@ export function Remote({ api }: { api: Api }) {
       <App
         key={family?.id ?? "solo"}
         remote={book}
+        assistant={(group) => {
+          const space = spaces.find((item) => item.kind === group);
+          if (!space || !query.data.ai || (space.access && !space.access.plus))
+            return;
+          return async (description) => {
+            const result = await api.request("suggest", {
+              spaceId: space.id,
+              description,
+              consent: true,
+            });
+            return z.object({ suggestion: suggestionSchema }).parse(result)
+              .suggestion;
+          };
+        }}
         offer={(group) => {
           const space = spaces.find((item) => item.kind === group);
           return space?.access

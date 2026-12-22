@@ -1,3 +1,4 @@
+import { type Assistant, suggest } from "./suggest";
 import "reflect-metadata";
 import { invoice, telegramUpdate, type Stars } from "./stars";
 import { family } from "./family";
@@ -51,6 +52,7 @@ export async function createServer(
   db: Database,
   botToken: string,
   stars?: Stars,
+  assistant?: Assistant,
 ) {
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
   const { io, notify } = liveUpdates(db);
@@ -94,9 +96,28 @@ export async function createServer(
     @Get("book")
     @Header("Cache-Control", "no-store")
     async book(@Headers("authorization") header: string) {
-      return snapshot(db, (await authenticate(db, header)).personId, stars);
+      const book = await snapshot(
+        db,
+        (await authenticate(db, header)).personId,
+        stars,
+      );
+      return { ...book, ai: !!assistant };
     }
 
+    @Post("suggest")
+    @Header("Cache-Control", "no-store")
+    async suggestion(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      return suggest(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+        assistant,
+        stars,
+      );
+    }
     @Post("billing/invoice")
     @Header("Cache-Control", "no-store")
     async buy(@Headers("authorization") header: string) {

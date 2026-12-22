@@ -18,7 +18,7 @@ with sync_playwright() as pw:
       ready(){}, expand(){}, openInvoice(url,done){window.testLink=url;done('paid')}
     }}"""))
     page.route("**/api/session",lambda r:r.fulfill(json={"token":"test"}))
-    page.route("**/api/book",lambda r:r.fulfill(json={"spaces":[space]}))
+    page.route("**/api/book",lambda r:r.fulfill(json={"spaces":[space],"ai":True}))
     page.route("**/api/billing/invoice",lambda r:r.fulfill(json={"url":"https://t.me/$test_invoice"}))
     page.goto(os.getenv("FINLAD_TEST_URL","http://127.0.0.1:8080")+"/#tgWebAppVersion=8.0&tgWebAppData=test")
     page.click("#open-plan")
@@ -37,5 +37,28 @@ with sync_playwright() as pw:
     expect(page.locator("#plus-panel summary")).to_contain_text("активен")
     page.click("#new-plan")
     expect(page.locator("#plan-editor")).to_be_visible()
+    page.click("#plan-editor .close")
+    page.click("[data-tab=home]")
+    page.click("#add")
+    page.click("#quick-open")
+    page.fill("#phrase","электричка 71")
+    requests=[]
+    def suggest(route):
+        requests.append(route.request.post_data_json)
+        if len(requests)==1:
+            route.fulfill(status=503,json={})
+        else:
+            route.fulfill(json={"suggestion":"transport"})
+    page.route("**/api/suggest",suggest)
+    page.click("#quick summary")
+    assert not requests
+    page.click("#ask-ai")
+    expect(page.locator("#quick [role=alert]")).to_contain_text("недоступна")
+    page.click("#ask-ai")
+    expect(page.locator("#category")).to_have_value("Транспорт")
+    expect(page.locator("#amount")).to_have_value("71,00")
+    assert requests==[{"consent":True,"description":"электричка","spaceId":space["id"]}]*2
+    page.click("#editor .close")
+    expect(page.locator("#balance")).to_have_text("200 ₽")
     browser.close()
     print("Mocked invoice, untrusted callback and confirmed access passed")

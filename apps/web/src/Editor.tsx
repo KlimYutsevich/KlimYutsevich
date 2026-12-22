@@ -1,8 +1,10 @@
+import { QuickEntry, type Classify } from "./QuickEntry";
 import { useWriter } from "./writer";
 import { useState, useRef, useLayoutEffect } from "react";
 import { useForm } from "react-hook-form";
 import {
   categories,
+  suggestionFields,
   categoryOptions,
   type Label,
   parseAmount,
@@ -21,6 +23,7 @@ import { Trash2 } from "lucide-react";
 interface Props {
   group: Group;
   preferred: Currency;
+  classify?: Classify;
   labels: Label[];
   wallets: Account[];
   original: Entry | null;
@@ -30,6 +33,7 @@ interface Props {
 
 export function Editor({
   preferred,
+  classify,
   group,
   labels,
   wallets,
@@ -38,6 +42,7 @@ export function Editor({
   onClose,
 }: Props) {
   const saveChange = useWriter();
+  const [quick, setQuick] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<keyof typeof categories | "transfer">(
@@ -77,6 +82,8 @@ export function Editor({
     watch,
     handleSubmit,
     setFocus,
+    setValue,
+    clearErrors,
     setError,
     formState: { errors },
   } = useForm<{ amount: string }>({
@@ -176,179 +183,206 @@ export function Editor({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <form id="form" onSubmit={submit} noValidate>
-        <div className="heading">
-          <h2 id="title">
-            {groups[group].name} · {original ? "Изменить" : "Операция"}
-          </h2>
-          <button
-            type="button"
-            className="close"
-            aria-label="Закрыть"
-            onClick={() => dialog.current?.close()}
-          >
-            ×
-          </button>
-        </div>
-        <div className="switch kinds">
-          {(["expense", "income", "transfer"] as const).map((type) => (
+      {quick ? (
+        <QuickEntry
+          currency={source}
+          classify={classify}
+          back={() => setQuick(false)}
+          apply={(amount, description, choice) => {
+            const [direction, selected] = suggestionFields[choice];
+            setKind(direction);
+            setCategory(selected);
+            setNote(description);
+            setValue("amount", decimal(amount, source));
+            clearErrors();
+            setQuick(false);
+          }}
+        />
+      ) : (
+        <form id="form" onSubmit={submit} noValidate>
+          <div className="heading">
+            <h2 id="title">
+              {groups[group].name} · {original ? "Изменить" : "Операция"}
+            </h2>
             <button
-              key={type}
               type="button"
-              data-kind={type}
-              aria-pressed={kind === type}
-              onClick={() => {
-                if (type !== kind) {
-                  setKind(type);
-                  if (type !== "transfer") setCategory(categories[type][0]);
-                }
-              }}
+              className="close"
+              aria-label="Закрыть"
+              onClick={() => dialog.current?.close()}
             >
-              {type === "expense"
-                ? "Расход"
-                : type === "income"
-                  ? "Доход"
-                  : "Перевод"}
+              ×
             </button>
-          ))}
-        </div>
-        <label>
-          {exchange ? "Списано" : "Сумма"}, {source}
-          <input
-            id="amount"
-            inputMode="decimal"
-            placeholder="0,00"
-            required
-            aria-invalid={!!errors.amount}
-            aria-describedby="error"
-            autoComplete="off"
-            {...register("amount")}
-          />
-        </label>
-        {wallets.length > 1 && (
-          <label>
-            {kind === "transfer" ? "Откуда" : "Счёт"}
-            <select
-              id="account"
-              value={accountId}
-              onChange={(event) => {
-                const id = event.target.value;
-                if (id === to) setTo(accountId);
-                setAccountId(id);
-                setCredited("");
-              }}
+          </div>
+          <div className="switch kinds">
+            {(["expense", "income", "transfer"] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                data-kind={type}
+                aria-pressed={kind === type}
+                onClick={() => {
+                  if (type !== kind) {
+                    setKind(type);
+                    if (type !== "transfer") setCategory(categories[type][0]);
+                  }
+                }}
+              >
+                {type === "expense"
+                  ? "Расход"
+                  : type === "income"
+                    ? "Доход"
+                    : "Перевод"}
+              </button>
+            ))}
+          </div>
+          {!original && kind !== "transfer" && !note && !watch("amount") && (
+            <button
+              type="button"
+              id="quick-open"
+              className="text-button"
+              onClick={() => setQuick(true)}
             >
-              {wallets.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.currency}
-                </option>
-              ))}
-            </select>
+              Ввести фразой
+            </button>
+          )}
+          <label>
+            {exchange ? "Списано" : "Сумма"}, {source}
+            <input
+              id="amount"
+              inputMode="decimal"
+              placeholder="0,00"
+              required
+              aria-invalid={!!errors.amount}
+              aria-describedby="error"
+              autoComplete="off"
+              {...register("amount")}
+            />
           </label>
-        )}
-        {kind === "transfer" ? (
-          wallets.length < 2 ? (
-            <p className="helper">
-              Добавь второй счёт на главном экране, чтобы перевести деньги.
-            </p>
-          ) : (
+          {wallets.length > 1 && (
             <label>
-              Куда
+              {kind === "transfer" ? "Откуда" : "Счёт"}
               <select
-                id="target"
-                value={to}
-                onChange={(e) => {
-                  setTo(e.target.value);
+                id="account"
+                value={accountId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  if (id === to) setTo(accountId);
+                  setAccountId(id);
                   setCredited("");
                 }}
               >
-                {wallets
-                  .filter((a) => a.id !== accountId)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} · {a.currency}
-                    </option>
-                  ))}
+                {wallets.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} · {a.currency}
+                  </option>
+                ))}
               </select>
             </label>
-          )
-        ) : (
-          <label>
-            Категория
-            <select
-              id="category"
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-            >
-              {options.map((label) => (
-                <option key={label}>{label}</option>
-              ))}
-              <option value="">＋ Своя категория</option>
-            </select>
-          </label>
-        )}
-        {exchange && (
-          <>
+          )}
+          {kind === "transfer" ? (
+            wallets.length < 2 ? (
+              <p className="helper">
+                Добавь второй счёт на главном экране, чтобы перевести деньги.
+              </p>
+            ) : (
+              <label>
+                Куда
+                <select
+                  id="target"
+                  value={to}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    setCredited("");
+                  }}
+                >
+                  {wallets
+                    .filter((a) => a.id !== accountId)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} · {a.currency}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )
+          ) : (
             <label>
-              Зачислено, {target}
+              Категория
+              <select
+                id="category"
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+              >
+                {options.map((label) => (
+                  <option key={label}>{label}</option>
+                ))}
+                <option value="">＋ Своя категория</option>
+              </select>
+            </label>
+          )}
+          {exchange && (
+            <>
+              <label>
+                Зачислено, {target}
+                <input
+                  id="received"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={credited}
+                  onChange={(e) => setCredited(e.target.value)}
+                />
+              </label>
+              <p className="helper" id="quote">
+                {paid && received
+                  ? quote(paid, source, received, target)
+                  : "Введи фактическую сумму на втором счёте. Курс сохранится в истории."}
+              </p>
+            </>
+          )}
+          {kind !== "transfer" && !category && (
+            <label>
+              Новая категория
               <input
-                id="received"
-                inputMode="decimal"
-                placeholder="0,00"
-                value={credited}
-                onChange={(e) => setCredited(e.target.value)}
+                id="new-category"
+                maxLength={32}
+                placeholder="Например, Спорт"
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
               />
             </label>
-            <p className="helper" id="quote">
-              {paid && received
-                ? quote(paid, source, received, target)
-                : "Введи фактическую сумму на втором счёте. Курс сохранится в истории."}
-            </p>
-          </>
-        )}
-        {kind !== "transfer" && !category && (
+          )}
           <label>
-            Новая категория
+            Комментарий
             <input
-              id="new-category"
-              maxLength={32}
-              placeholder="Например, Спорт"
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
+              id="note"
+              maxLength={120}
+              placeholder="Необязательно"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
             />
           </label>
-        )}
-        <label>
-          Комментарий
-          <input
-            id="note"
-            maxLength={120}
-            placeholder="Необязательно"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </label>
-        <p role="alert" id="error">
-          {errors.amount?.message ?? errors.root?.message}
-        </p>
-        <button
-          className="primary"
-          disabled={pending || (kind === "transfer" && wallets.length < 2)}
-        >
-          Сохранить
-        </button>
-        {original && (
+          <p role="alert" id="error">
+            {errors.amount?.message ?? errors.root?.message}
+          </p>
           <button
-            className="remove"
-            type="button"
-            disabled={pending}
-            onClick={() => confirm.current?.showModal()}
+            className="primary"
+            disabled={pending || (kind === "transfer" && wallets.length < 2)}
           >
-            <Trash2 size={17} />
-            Удалить операцию
+            Сохранить
           </button>
-        )}
-      </form>
+          {original && (
+            <button
+              className="remove"
+              type="button"
+              disabled={pending}
+              onClick={() => confirm.current?.showModal()}
+            >
+              <Trash2 size={17} />
+              Удалить операцию
+            </button>
+          )}
+        </form>
+      )}
       {original && (
         <dialog id="confirm" ref={confirm} aria-labelledby="delete-title">
           <h2 id="delete-title">Удалить операцию?</h2>

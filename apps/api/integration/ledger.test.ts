@@ -21,7 +21,13 @@ const stars = {
 };
 
 beforeAll(async () => {
-  app = await createServer(db, key, stars);
+  app = await createServer(db, key, stars, {
+    daily: 1,
+    classify: async (description) => {
+      if (description !== "электричка") throw new Error("Unexpected input");
+      return "transport";
+    },
+  });
   await app.listen(0, "127.0.0.1");
   origin = await app.getUrl();
 });
@@ -394,6 +400,8 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
         },
       },
     });
+  const phrase = { spaceId: own.id, consent: true, description: "электричка" };
+  expect((await call("suggest", token, phrase)).status).toBe(403);
   expect((await create(0)).status).toBe(201);
   expect((await create(1)).status).toBe(403);
   expect((await call("billing/invoice", undefined, {})).status).toBe(401);
@@ -450,6 +458,22 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
   expect((await notify(receipt)).status).toBe(200);
   expect(await active()).toBe(true);
   expect((await call("billing/invoice", token, {})).status).toBe(409);
+  expect(
+    (await call("suggest", token, { ...phrase, consent: false })).status,
+  ).toBe(400);
+  expect(
+    (await call("suggest", token, { ...phrase, description: "карта 123" }))
+      .status,
+  ).toBe(400);
+  expect(
+    (await call("suggest", token, { ...phrase, amount: 123 })).status,
+  ).toBe(400);
+  expect((await call("suggest", await start(918), phrase)).status).toBe(404);
+  expect(await (await call("suggest", token, phrase)).json()).toEqual({
+    suggestion: "transport",
+  });
+  expect((await call("suggest", token, phrase)).status).toBe(429);
+  expect((await personal(token)).entries).toHaveLength(0);
   expect((await create(1)).status).toBe(201);
   expect(
     await db.starCharge.count({

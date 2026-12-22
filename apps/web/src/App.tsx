@@ -1,3 +1,4 @@
+import type { Classify } from "./QuickEntry";
 import type { Offer } from "./Plus";
 import { lazy, Suspense } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -310,9 +311,11 @@ function History({
 export default function App({
   remote,
   offer,
+  assistant,
   familyMenu,
 }: {
   remote?: Book;
+  assistant?: (group: Group) => Classify | undefined;
   offer?: (group: Group) => Offer | undefined;
   familyMenu?: React.ReactNode;
 }) {
@@ -618,6 +621,7 @@ export default function App({
       {editing !== undefined && (
         <Editor
           preferred={currency}
+          classify={assistant?.(group)}
           labels={labels}
           group={group}
           wallets={wallets}
