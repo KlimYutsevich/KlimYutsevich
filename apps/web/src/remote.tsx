@@ -1,3 +1,4 @@
+import { accessSchema } from "./Plus";
 import { useEffect } from "react";
 import { io } from "socket.io-client";
 import { FamilyPanel, familySchema } from "./Family";
@@ -34,6 +35,7 @@ const spaceSchema = z.object({
   entries: z.array(z.unknown()),
   budgets: z.array(z.unknown()),
   plans: z.array(z.unknown()),
+  access: accessSchema.optional(),
 });
 const responseSchema = z.object({ spaces: z.array(spaceSchema) });
 
@@ -179,6 +181,22 @@ export function Remote({ api }: { api: Api }) {
       await refetch();
     }
   }
+  async function buy() {
+    const app = window.Telegram?.WebApp;
+    if (!app?.openInvoice) throw new Error("Telegram is required");
+    const { url } = z
+      .object({
+        url: z
+          .string()
+          .regex(/^https:\/\/t\.me\/(\$|invoice\/)[A-Za-z0-9_-]+$/),
+      })
+      .parse(await api.request("billing/invoice", {}));
+    const status = await new Promise<string>((resolve) =>
+      app.openInvoice!(url, resolve),
+    );
+    await refetch();
+    return status;
+  }
   async function write(action: Action) {
     const { group } =
       action.type === "plan"
@@ -216,6 +234,12 @@ export function Remote({ api }: { api: Api }) {
       <App
         key={family?.id ?? "solo"}
         remote={book}
+        offer={(group) => {
+          const space = spaces.find((item) => item.kind === group);
+          return space?.access
+            ? { ...space.access, owner: space.role === "owner", buy }
+            : undefined;
+        }}
         familyMenu={<FamilyPanel family={family} send={send} />}
       />
     </SaveContext.Provider>

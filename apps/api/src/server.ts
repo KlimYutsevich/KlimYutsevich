@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { invoice, telegramUpdate, type Stars } from "./stars";
 import { family } from "./family";
 import { liveUpdates } from "./live";
 import {
@@ -9,6 +10,7 @@ import {
   Body,
   Headers,
   Header,
+  HttpCode,
   HttpException,
   Catch,
   type ExceptionFilter,
@@ -45,7 +47,11 @@ class SafeErrors implements ExceptionFilter {
   }
 }
 
-export async function createServer(db: Database, botToken: string) {
+export async function createServer(
+  db: Database,
+  botToken: string,
+  stars?: Stars,
+) {
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
   const { io, notify } = liveUpdates(db);
   @Controller("api")
@@ -88,7 +94,21 @@ export async function createServer(db: Database, botToken: string) {
     @Get("book")
     @Header("Cache-Control", "no-store")
     async book(@Headers("authorization") header: string) {
-      return snapshot(db, (await authenticate(db, header)).personId);
+      return snapshot(db, (await authenticate(db, header)).personId, stars);
+    }
+
+    @Post("billing/invoice")
+    @Header("Cache-Control", "no-store")
+    async buy(@Headers("authorization") header: string) {
+      return invoice(db, (await authenticate(db, header)).personId, stars);
+    }
+    @Post("telegram")
+    @HttpCode(200)
+    async update(
+      @Headers("x-telegram-bot-api-secret-token") secret: string | undefined,
+      @Body() body: unknown,
+    ) {
+      return telegramUpdate(db, secret, body, stars);
     }
 
     @Post("changes")
@@ -100,6 +120,7 @@ export async function createServer(db: Database, botToken: string) {
         db,
         (await authenticate(db, header)).personId,
         body,
+        stars,
       );
       if (!duplicate) await notify(spaceId);
       return { duplicate };

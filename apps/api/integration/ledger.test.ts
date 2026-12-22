@@ -7,9 +7,21 @@ const db = connect(process.env.DATABASE_URL ?? "");
 const key = randomBytes(32).toString("hex");
 let app: Awaited<ReturnType<typeof createServer>>;
 let origin: string;
+const invoices: Record<string, unknown>[] = [];
+const stars = {
+  free: 1,
+  price: 50,
+  secret: randomBytes(32).toString("hex"),
+  terms: "https://example.org/terms",
+  support: "test_support",
+  async invoice(params: Record<string, unknown>) {
+    invoices.push(params);
+    return "https://t.me/$test_invoice";
+  },
+};
 
 beforeAll(async () => {
-  app = await createServer(db, key);
+  app = await createServer(db, key, stars);
   await app.listen(0, "127.0.0.1");
   origin = await app.getUrl();
 });
@@ -344,3 +356,148 @@ test("Only members can create or settle a plan, payments survive retries and a f
   expect((await call("changes", token, cancel)).status).toBe(201);
   expect((await personal(token)).plans).toEqual([]);
 });
+
+test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and expiry preserve existing records", async () => {
+  const id = 917;
+  const token = await start(id);
+  const own = await personal(token);
+  const chargeId = randomUUID();
+  const post = (body: unknown, secret = stars.secret) =>
+    fetch(origin + "/api/telegram", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-telegram-bot-api-secret-token": secret,
+      },
+      body: JSON.stringify(body),
+    });
+  const active = async () => (await personal(token)).access.plus;
+  const create = (revision: number) =>
+    call("changes", token, {
+      spaceId: own.id,
+      revision,
+      requestId: randomUUID(),
+      action: {
+        type: "plan",
+        id: randomUUID(),
+        group: "personal",
+        revision: 0,
+        command: {
+          op: "create",
+          name: "Музыка",
+          accountId: own.accounts[0].id,
+          kind: "bill",
+          amount: 100,
+          due: "2027-01-30",
+          funded: false,
+          installment: 0,
+        },
+      },
+    });
+  expect((await create(0)).status).toBe(201);
+  expect((await create(1)).status).toBe(403);
+  expect((await call("billing/invoice", undefined, {})).status).toBe(401);
+  expect((await call("billing/invoice", token, { price: 1 })).status).toBe(201);
+  expect(invoices[0]).toMatchObject({
+    currency: "XTR",
+    prices: [{ amount: 50 }],
+    subscription_period: 2592000,
+  });
+  const data = {
+    invoice_payload: invoices[0].payload,
+    total_amount: 50,
+    currency: "XTR",
+  };
+  const checkout = { ...data, id: "preview", from: { id } };
+  expect((await post({ pre_checkout_query: checkout }, "bad")).status).toBe(
+    403,
+  );
+  for (const patch of [
+    { from: { id: 123 } },
+    { total_amount: 1 },
+    { currency: "USD" },
+  ]) {
+    expect(
+      (
+        await (
+          await post({ pre_checkout_query: { ...checkout, ...patch } })
+        ).json()
+      ).ok,
+    ).toBe(false);
+  }
+  expect(
+    await (await post({ pre_checkout_query: checkout })).json(),
+  ).toMatchObject({ ok: true, method: "answerPreCheckoutQuery" });
+  expect(await active()).toBe(false);
+  const now = Math.floor(Date.now() / 1000);
+  const receipt = {
+    ...data,
+    telegram_payment_charge_id: chargeId,
+    subscription_expiration_date: now + 2592000,
+    is_recurring: true,
+  };
+  const notify = (payment: object, refund = false, actor = id) =>
+    post({
+      message: {
+        chat: { id: actor },
+        [refund ? "refunded_payment" : "successful_payment"]: payment,
+      },
+    });
+  expect((await notify(receipt, false, id + 1)).status).toBe(400);
+  expect((await notify({ ...receipt, total_amount: 51 })).status).toBe(400);
+  expect(await active()).toBe(false);
+  expect((await notify(receipt)).status).toBe(200);
+  expect((await notify(receipt)).status).toBe(200);
+  expect(await active()).toBe(true);
+  expect((await call("billing/invoice", token, {})).status).toBe(409);
+  expect((await create(1)).status).toBe(201);
+  expect(
+    await db.starCharge.count({
+      where: { orderId: data.invoice_payload as string },
+    }),
+  ).toBe(1);
+  const second = {
+    ...receipt,
+    telegram_payment_charge_id: randomUUID(),
+    subscription_expiration_date: now + 5184000,
+  };
+  expect((await notify(second)).status).toBe(200);
+  expect((await notify(receipt, true)).status).toBe(200);
+  expect(await active()).toBe(true);
+  expect((await notify(second, true)).status).toBe(200);
+  expect((await notify(second)).status).toBe(200);
+  expect(await active()).toBe(false);
+  const late = { ...receipt, telegram_payment_charge_id: randomUUID() };
+  expect((await notify(late, true)).status).toBe(200);
+  expect((await notify(late)).status).toBe(200);
+  expect(await active()).toBe(false);
+  expect(
+    (
+      await notify({
+        ...receipt,
+        telegram_payment_charge_id: randomUUID(),
+        subscription_expiration_date: now - 1,
+      })
+    ).status,
+  ).toBe(200);
+  expect(await active()).toBe(false);
+  expect((await create(2)).status).toBe(403);
+  const book = await personal(token);
+  expect(book.plans).toHaveLength(2);
+  expect(
+    (
+      await call("changes", token, {
+        spaceId: own.id,
+        revision: 2,
+        requestId: randomUUID(),
+        action: {
+          type: "plan",
+          group: "personal",
+          id: book.plans[0].id,
+          revision: 0,
+          command: { op: "pay", amount: 100, interest: 0 },
+        },
+      })
+    ).status,
+  ).toBe(201);
+}, 30000);

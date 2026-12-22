@@ -1,11 +1,14 @@
+import { planAccess, type Stars } from "./stars";
 import {
   BadRequestException,
+  ForbiddenException,
   ConflictException,
   NotFoundException,
 } from "@nestjs/common";
 import { z } from "zod";
 import {
   accountListSchema,
+  finished,
   accountSchema,
   balances,
   changeEntries,
@@ -136,7 +139,7 @@ async function readSpace(tx: Transaction, spaceId: string, group: Group) {
   return { accounts, labels, entries, budgets, plans };
 }
 
-export function snapshot(db: Database, personId: string) {
+export function snapshot(db: Database, personId: string, stars?: Stars) {
   return db.$transaction(
     async (tx) => {
       const memberships = await tx.membership.findMany({
@@ -152,6 +155,9 @@ export function snapshot(db: Database, personId: string) {
           role,
           revision: space.revision,
           ...book,
+          access: stars
+            ? await planAccess(tx, spaceId, personId, stars)
+            : undefined,
           ...(kind === "family"
             ? {
                 members: (
@@ -201,12 +207,21 @@ async function write(
   spaceId: string,
   kind: Group,
   action: Action,
+  actorId: string,
+  stars?: Stars,
 ) {
   const book = await readSpace(tx, spaceId, kind);
   if (action.type === "plan") {
     const { id, group, command } = action;
     if (group !== kind) throw new BadRequestException();
     const plans = changePlans(book, action);
+    if (
+      stars &&
+      command.op === "create" &&
+      book.plans.filter((p) => !finished(p)).length >= stars.free &&
+      !(await planAccess(tx, spaceId, actorId, stars)).plus
+    )
+      throw new ForbiddenException();
     const { wallets } = balances(book.accounts, [
       ...book.entries,
       ...planRows(plans, kind),
@@ -350,7 +365,12 @@ async function write(
   return id;
 }
 
-export async function mutate(db: Database, actorId: string, body: unknown) {
+export async function mutate(
+  db: Database,
+  actorId: string,
+  body: unknown,
+  stars?: Stars,
+) {
   const parsed = changeSchema.safeParse(body);
   if (!parsed.success) throw new BadRequestException();
   const { spaceId, revision, requestId, action } = parsed.data;
@@ -365,7 +385,14 @@ export async function mutate(db: Database, actorId: string, body: unknown) {
       return { duplicate: true, spaceId };
     }
     if (space.revision !== revision) throw new ConflictException();
-    const targetId = await write(tx, spaceId, space.kind, action);
+    const targetId = await write(
+      tx,
+      spaceId,
+      space.kind,
+      action,
+      actorId,
+      stars,
+    );
     await tx.mutation.create({
       data: {
         actorId,

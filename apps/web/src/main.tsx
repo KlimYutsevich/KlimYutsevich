@@ -11,6 +11,7 @@ declare global {
       WebApp: {
         ready(): void;
         expand(): void;
+        openInvoice?: (url: string, callback: (status: string) => void) => void;
         HapticFeedback?: { notificationOccurred(type: "success"): void };
       };
     };

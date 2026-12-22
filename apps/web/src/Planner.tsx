@@ -1,3 +1,4 @@
+import { PlusPanel, type Offer } from "./Plus";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
@@ -39,6 +40,7 @@ type Kind = keyof typeof kinds;
 type Wallet = Account & { balance: number };
 type Props = {
   plans: PlanItem[];
+  offer?: Offer;
   group: Group;
   currency: Currency;
   wallets: Wallet[];
@@ -75,6 +77,18 @@ export function Planner(props: Props) {
   const items = plans.filter(
     (p) => p.group === group && accounts.some((a) => a.id === p.accountId),
   );
+  const used = plans.filter((p) => p.group === group && !finished(p)).length;
+  function addPlan() {
+    if (props.offer && !props.offer.plus && used >= props.offer.free) {
+      const panel = document.querySelector<HTMLDetailsElement>("#plus-panel");
+      if (panel) {
+        panel.open = true;
+        panel.scrollIntoView({ block: "center" });
+      }
+      return;
+    }
+    setDialog(null);
+  }
   const live = items
     .filter((p) => !finished(p))
     .sort((a, b) => (nextDue(a) || "z").localeCompare(nextDue(b) || "z"));
@@ -185,7 +199,7 @@ export function Planner(props: Props) {
           className="text-button"
           id="new-plan"
           disabled={masked || blocked}
-          onClick={() => setDialog(null)}
+          onClick={addPlan}
         >
           <Plus size={16} />
           Добавить
@@ -205,6 +219,7 @@ export function Planner(props: Props) {
           <div className="wallets">{archived.map(card)}</div>
         </details>
       )}
+      {props.offer && !masked && <PlusPanel offer={props.offer} used={used} />}
       {dialog !== undefined && (
         <PlanDialog
           {...props}

@@ -205,3 +205,9 @@ footer { padding: 8px 0 var(--safe); border-top: 1px solid #e6e9f1; background: 
 #plan-editor .funded input { height:20px; width:20px; margin:0; accent-color:var(--blue) }
 .plan-tools { margin-top:12px }
 .plan-tools p { font-size:14px; padding:8px 0 }
+.plus-panel { font-size:14px; color:#526179; line-height:1.45; padding: 0 14px; background:white; border-radius:18px; margin-top:12px }
+.plus-panel summary { padding:14px 0; color:var(--blue); font-weight:600 }
+.plus-panel p { margin:0 0 12px }
+.plus-panel a { color:var(--blue) }
+.plus-panel[open] { padding-bottom:12px }
+.plus-panel [role=status] { margin-top:12px }

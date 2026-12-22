@@ -22,6 +22,7 @@ enum Role {
 model Person {
   id String @id @default(uuid()) @db.Uuid
   telegramId String @unique
+  orders StarOrder[]
   memberships Membership[]
   sessions Session[]
   changes Mutation[]
@@ -141,4 +142,25 @@ model PlanItem {
   archived Boolean
   payments Json
   @@id([spaceId,id])
+}
+
+model StarOrder {
+  id String @id @default(uuid()) @db.Uuid
+  personId String @db.Uuid
+  person Person @relation(fields:[personId],references:[id])
+  price Int
+  created DateTime @default(now()) @db.Timestamptz
+  checkout String? @unique
+  accepted DateTime? @db.Timestamptz
+  charges StarCharge[]
+  @@index([personId,created])
+}
+
+model StarCharge {
+  id String @id
+  orderId String @db.Uuid
+  order StarOrder @relation(fields:[orderId],references:[id])
+  expires DateTime? @db.Timestamptz
+  refunded Boolean @default(false)
+  @@index([orderId,expires])
 }

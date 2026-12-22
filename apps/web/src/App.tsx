@@ -1,3 +1,4 @@
+import type { Offer } from "./Plus";
 import { lazy, Suspense } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -308,9 +309,11 @@ function History({
 
 export default function App({
   remote,
+  offer,
   familyMenu,
 }: {
   remote?: Book;
+  offer?: (group: Group) => Offer | undefined;
   familyMenu?: React.ReactNode;
 }) {
   const [tab, setTab] = useState("home");
@@ -521,6 +524,7 @@ export default function App({
             key={group + currency}
             today={month}
             plans={plans}
+            offer={offer?.(group)}
             group={group}
             currency={currency}
             wallets={wallets}

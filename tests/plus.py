@@ -1,0 +1,41 @@
+"""Simulate the Telegram invoice UI. This test makes no requests to Telegram."""
+import os
+from playwright.sync_api import sync_playwright,expect
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path="/usr/bin/chromium")
+    page=browser.new_page(viewport={"width":320,"height":620},is_mobile=True)
+    page.set_default_timeout(10000)
+    wallet="00000000-0000-4000-8000-000000000001"
+    access={"plus":False,"free":1,"price":50,"support":"test_support","terms":"https://example.org/terms","until":None}
+    space={"id":"00000000-0000-4000-8000-000000000002","kind":"personal","role":"owner","revision":1,
+           "accounts":[{"id":wallet,"group":"personal","kind":"Карта","name":"Карта","opening":20000,"currency":"RUB"}],
+           "entries":[],"labels":[],"budgets":[],"access":access,
+           "plans":[{"id":"00000000-0000-4000-8000-000000000003","revision":0,"kind":"bill","name":"Кино",
+                "amount":300,"installment":0,"due":"2027-01-19","created":1000,"payments":[],"archived":False,
+                "funded":False,"accountId":wallet,"group":"personal"}]}
+    page.route("https://telegram.org/**",lambda r:r.fulfill(body="""window.Telegram={WebApp:{
+      ready(){}, expand(){}, openInvoice(url,done){window.testLink=url;done('paid')}
+    }}"""))
+    page.route("**/api/session",lambda r:r.fulfill(json={"token":"test"}))
+    page.route("**/api/book",lambda r:r.fulfill(json={"spaces":[space]}))
+    page.route("**/api/billing/invoice",lambda r:r.fulfill(json={"url":"https://t.me/$test_invoice"}))
+    page.goto(os.getenv("FINLAD_TEST_URL","http://127.0.0.1:8080")+"/#tgWebAppVersion=8.0&tgWebAppData=test")
+    page.click("#open-plan")
+    page.click("#new-plan")
+    expect(page.locator("#buy-plus")).to_be_visible()
+    expect(page.locator("#plan-editor")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#buy-plus")
+    expect(page.locator("#plus-panel [role=status]")).to_contain_text("Ожидаем")
+    assert page.evaluate("window.testLink")=="https://t.me/$test_invoice"
+    # The JS callback alone cannot activate extra plans.
+    expect(page.locator("#plus-panel summary")).to_contain_text("1 из 1")
+    access.update(plus=True, until="2030-01-01T10:00:00.000Z")
+    page.reload()
+    page.click("#open-plan")
+    expect(page.locator("#plus-panel summary")).to_contain_text("активен")
+    page.click("#new-plan")
+    expect(page.locator("#plan-editor")).to_be_visible()
+    browser.close()
+    print("Mocked invoice, untrusted callback and confirmed access passed")
