@@ -1,6 +1,7 @@
 import {
   readEntries,
   checkCurrencyEdit,
+  sameAppearance,
   type CurrencyCorrection,
   readPlans,
   checkReservation,
@@ -186,6 +187,7 @@ export function apply(book: Book, action: Action): Book {
       current.group !== account.group ||
       current.name !== original.name ||
       current.kind !== original.kind ||
+      !sameAppearance(current.appearance, original.appearance) ||
       current.opening !== original.opening ||
       current.currency !== original.currency)
   )

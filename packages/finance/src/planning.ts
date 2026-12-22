@@ -1,12 +1,13 @@
 import { z } from "zod";
 import type { Account, Entry, Group } from "./ledger";
-import { StaleEntry, groupSchema } from "./shared";
+import { StaleEntry, groupSchema, appearanceSchema } from "./shared";
 
 const amount = z.int().positive().max(99999999999);
 const optionalAmount = z.int().min(0).max(99999999999);
 const time = z.int().nonnegative().max(8640000000000000);
 const amountPaid = z.object({ amount, interest: optionalAmount });
 const details = z.object({
+  appearance: appearanceSchema.optional(),
   accountId: z.string().min(1),
   kind: z.enum(["lend", "borrow", "credit", "goal", "bill"]),
   name: z.string().trim().min(1).max(48),
@@ -195,6 +196,7 @@ export function planRows(plans: PlanItem[], group: Group) {
         amount,
         principal,
         note: item.name,
+        appearance: item.appearance,
       });
     }
     if (item.funded)

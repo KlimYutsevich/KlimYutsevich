@@ -1,3 +1,4 @@
+import { CashFlow } from "./CashFlow";
 import { useState } from "react";
 import { PieChart, Pie } from "recharts";
 import {
@@ -99,7 +100,8 @@ export function Insights({
 }: Props) {
   const [date, setDate] = useState(() => new Date());
   const [period, setPeriod] = useState<Period>(calendar ? "month" : "all");
-  const [income, setIncome] = useState(false);
+  const [view, setView] = useState(0);
+  const income = view === 1;
   const [selected, setSelected] = useState("");
   const filtered = activity(rows, wallets, currency, period, date);
   const data = split(filtered, income).map((part, i) => ({
@@ -195,21 +197,34 @@ export function Insights({
               key={year + "-" + month}
             />
           )}
-          <div className="switch">
-            {["Расходы", "Доходы"].map((label, i) => (
+          <div className="switch kinds">
+            {["Расходы", "Доходы", "Динамика"].map((label, i) => (
               <button
                 key={label}
-                aria-pressed={income === !!i}
+                aria-pressed={view === i}
                 onClick={() => {
                   setSelected("");
-                  setIncome(!!i);
+                  setView(i);
                 }}
               >
                 {label}
               </button>
             ))}
           </div>
-          {!total ? (
+          {view === 2 ? (
+            masked ? (
+              <p className="helper">Покажи суммы, чтобы увидеть график.</p>
+            ) : (
+              <CashFlow
+                key={period + year + "-" + month}
+                rows={filtered}
+                date={date}
+                period={period}
+                currency={currency}
+                history={history}
+              />
+            )
+          ) : !total ? (
             <p className="helper">
               Нет операций этого типа за выбранный период.
             </p>

@@ -1,3 +1,4 @@
+import { AppearancePicker, Tile } from "./Appearance";
 import { useWriter } from "./writer";
 import { money } from "./money";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -63,9 +64,7 @@ export function Accounts(props: Props) {
               onClick={() => setSelected(a)}
               disabled={props.blocked || props.masked}
             >
-              <i>
-                <Icon size={20} />
-              </i>
+              <Tile fallback={Icon} value={a.appearance} />
               <span>{a.name}</span>
               <b>{money(a.balance, props.masked, a.currency)}</b>
               <ChevronRight size={16} />
@@ -107,6 +106,7 @@ function AccountDialog({
   useLayoutEffect(() => {
     dialog.current?.showModal();
   }, []);
+  const [appearance, setAppearance] = useState(account?.appearance);
   const [name, setName] = useState(account?.name ?? "");
   const [kind, setKind] = useState<Account["kind"]>(account?.kind ?? "Карта");
   const [currency, setCurrency] = useState<Currency>(
@@ -151,6 +151,7 @@ function AccountDialog({
           id: account?.id ?? crypto.randomUUID(),
           group,
           kind,
+          appearance,
           name: clean,
           opening: value.startsWith("-") ? -absolute : absolute,
           currency,
@@ -279,6 +280,11 @@ function AccountDialog({
         <p className="helper">
           Остаток до первой операции. Не считается доходом или расходом.
         </p>
+        <AppearancePicker
+          value={appearance}
+          onChange={setAppearance}
+          fallback={icons[kind]}
+        />
         <p role="alert">{error}</p>
         <button
           className="primary"

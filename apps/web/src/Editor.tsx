@@ -1,3 +1,4 @@
+import { AppearancePicker, categoryIcon } from "./Appearance";
 import { QuickEntry, type Classify } from "./QuickEntry";
 import { useWriter } from "./writer";
 import { useState, useRef, useLayoutEffect } from "react";
@@ -73,6 +74,7 @@ export function Editor({
     original?.received ? decimal(original.received, target) : "",
   );
   const [custom, setCustom] = useState("");
+  const [appearance, setAppearance] = useState(original?.appearance);
   const [note, setNote] = useState(original?.note ?? "");
   const options =
     kind === "transfer" ? [] : categoryOptions(labels, group, kind);
@@ -152,6 +154,7 @@ export function Editor({
         message: "Укажи сумму зачисления в " + target + ".",
       });
     const fields = {
+      appearance,
       received: received ?? undefined,
       note: note.trim() || undefined,
       amount: kind === "income" ? cents : -cents,
@@ -361,6 +364,12 @@ export function Editor({
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
+          <AppearancePicker
+            value={appearance}
+            onChange={setAppearance}
+            fallback={categoryIcon(kind === "transfer" ? "Перевод" : category)}
+            category={category}
+          />
           <p role="alert" id="error">
             {errors.amount?.message ?? errors.root?.message}
           </p>

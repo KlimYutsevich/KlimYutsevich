@@ -89,3 +89,48 @@ export function monthlySpending(monthRows: Rows) {
   }
   return values;
 }
+
+// Input is the currency- and space-filtered activity, in the same local calendar.
+export function cashFlow(rows: Rows, period: Period, date: Date) {
+  const year = date.getFullYear(),
+    month = date.getMonth();
+  const days = new Date(year, month + 1, 0).getDate();
+  const weekly = period === "month";
+  const length = weekly ? Math.ceil(days / 7) : period === "year" ? 12 : 6;
+  const start = period === "year" ? 0 : weekly ? month : month - 5;
+  const buckets = Array.from({ length }, (_, i) => {
+    const from = new Date(
+      year,
+      weekly ? month : start + i,
+      weekly ? i * 7 + 1 : 1,
+    );
+    const range = i * 7 + 1 + "–" + Math.min(days, i * 7 + 7);
+    const title = weekly
+      ? range +
+        " " +
+        from
+          .toLocaleDateString("ru", { month: "short", day: "numeric" })
+          .replace(/^\d+\s*/, "")
+      : from.toLocaleDateString("ru", { month: "long", year: "numeric" });
+    const label = weekly
+      ? range
+      : from
+          .toLocaleDateString("ru", { month: "short" })
+          .slice(0, period === "year" ? 1 : 3);
+    return { title, label, rows: [] as Rows, income: 0, expense: 0 };
+  });
+  for (const row of rows) {
+    if (row.time === null || row.to || ("principal" in row && row.principal))
+      continue;
+    const day = new Date(row.time);
+    const offset = (day.getFullYear() - year) * 12 + day.getMonth() - start;
+    if (weekly && offset !== 0) continue;
+    const bucket =
+      buckets[weekly ? Math.floor((day.getDate() - 1) / 7) : offset];
+    if (!bucket) continue;
+    bucket.rows.push(row);
+    if (row.amount > 0) bucket.income += row.amount;
+    else bucket.expense -= row.amount;
+  }
+  return buckets;
+}

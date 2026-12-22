@@ -1,3 +1,5 @@
+import { appearanceSchema, sameAppearance } from "./shared";
+export { appearanceSchema, sameAppearance, type Appearance } from "./shared";
 import { groupSchema, StaleEntry } from "./shared";
 export { StaleEntry } from "./shared";
 export * from "./planning";
@@ -32,6 +34,7 @@ export function summarize(
 }
 
 export const accountSchema = z.object({
+  appearance: appearanceSchema.optional(),
   id: z.string().min(1),
   group: groupSchema,
   name: z.string().trim().min(1).max(32),
@@ -82,6 +85,7 @@ export function categoryOptions(
 
 const entrySchema = z
   .object({
+    appearance: appearanceSchema.optional(),
     id: z.string().min(1).optional(),
     group: groupSchema,
     accountId: z.string().min(1).optional(),
@@ -136,7 +140,13 @@ export type Change = (
       original: Entry;
       fields: Pick<
         Entry,
-        "amount" | "category" | "accountId" | "to" | "note" | "received"
+        | "amount"
+        | "category"
+        | "accountId"
+        | "to"
+        | "note"
+        | "received"
+        | "appearance"
       >;
     }
   | { type: "delete"; original: Entry }
@@ -161,6 +171,7 @@ export function changeEntries(
     !current ||
     current.group !== old.group ||
     current.note !== old.note ||
+    !sameAppearance(current.appearance, old.appearance) ||
     current.time !== old.time ||
     current.accountId !== old.accountId ||
     current.to !== old.to ||
@@ -173,6 +184,8 @@ export function changeEntries(
     return entries.filter((row) => row.id !== old.id);
   const { amount, category, accountId, to } = change.fields;
   const next = { ...current, amount, category, accountId, to };
+  if (change.fields.appearance) next.appearance = change.fields.appearance;
+  else delete next.appearance;
   if (change.fields.note) next.note = change.fields.note;
   else delete next.note;
   if (!to) delete next.to;

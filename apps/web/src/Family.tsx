@@ -1,3 +1,4 @@
+import { haptic } from "./telegram";
 import { useRef, useState } from "react";
 import { UsersRound, Copy } from "lucide-react";
 import { z } from "zod";
@@ -42,6 +43,7 @@ export function FamilyPanel({ family, send }: Props) {
         code: code.trim(),
         memberId: confirm?.id,
       });
+      haptic("success");
       setInvite(type === "invite" ? issued.parse(result) : undefined);
       setCopied(false);
       setConfirm(undefined);

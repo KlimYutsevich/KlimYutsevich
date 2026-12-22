@@ -6,7 +6,8 @@
   background: #f5f6fa;
   --blue: #185bea;
   --green: #07805b;
-  --safe: max(14px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+  --top: max(env(safe-area-inset-top), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
+  --safe: max(14px, env(safe-area-inset-bottom), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
 }
 * { box-sizing: border-box }
 body, h1, h2, p, ul { margin: 0 }
@@ -14,7 +15,7 @@ button, input, select { font: inherit; color: inherit; border: 0; border-radius:
 button { background: transparent; padding: 0; cursor: pointer; touch-action: manipulation; font-weight: 600 }
 button:active { transform: scale(.98) }
 button:disabled { opacity: .5 }
-main { width: min(100%, 520px); margin: auto; padding: max(16px, env(safe-area-inset-top)) 16px calc(92px + var(--safe)) }
+main { width: min(100%, 520px); margin: auto; padding: max(16px, calc(var(--top) + 8px)) 16px calc(92px + var(--safe)) }
 li, .label, .primary { display: flex; align-items: center }
 
 strong { font-size: 23px; letter-spacing: -.9px }
@@ -61,7 +62,7 @@ footer, #toast { position: fixed; z-index: 2; left: 50%; transform: translateX(-
 footer { bottom: 0; padding: 20px 16px var(--safe); background: linear-gradient(transparent, #f5f6fa 25%) }
 .primary { justify-content: center; gap: 7px; color: white; background: var(--blue); width: 100%; height: 55px; border-radius: 17px; box-shadow: 0 6px 14px #245dea22 }
 .primary span { font-size: 23px; font-weight: 400 }
-dialog { width: min(100%, 488px); margin: auto auto 0; border: 0; color: inherit; border-radius: 26px 26px 0 0; padding: 20px 20px calc(10px + var(--safe)); max-height: 95dvh }
+dialog { width: min(100%, 488px); margin: auto auto 0; border: 0; color: inherit; border-radius: 26px 26px 0 0; padding: 20px 20px calc(10px + var(--safe)); max-height: min(95dvh, calc(100dvh - var(--top) - 6px)) }
 dialog::backdrop { background: #10264966 }
 dialog .heading { margin: 0 0 18px }
 .close { background: #f1f3f8; font-size: 24px; font-weight: 400 }
@@ -234,3 +235,33 @@ label.currency-confirm {
   margin: 0;
   accent-color: #1668dc;
 }
+
+.appearance { background: #f5f6fa; border-radius: 17px; padding: 6px; margin: 14px 0 }
+.appearance-toggle { display: flex; width: 100%; align-items: center; gap: 12px; font-size: 15px; padding: 2px 6px; font-weight: 500 }
+.appearance-toggle > svg { margin-left: auto; color: #64728e }
+.appearance-toggle[aria-expanded=true] > svg { transform: rotate(180deg) }
+.icon-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; padding: 8px 0 0 }
+.icon-grid button { display: grid; place-items: center; height: 42px; color: #566783 }
+.icon-grid button[aria-pressed=true] { outline: 2px solid #185bea; outline-offset: -2px }
+.tints span { width: 27px; height: 27px; color: white; border-radius: 50%; display: grid; place-items: center }
+.appearance .text-button { margin: 2px auto 0; display: block; min-height: 36px }
+
+.flow { padding: 18px 16px 4px; font-variant-numeric: tabular-nums }
+.flow-caption, .flow-title, .legend span { font-size: 13px; font-weight: 500; color: #53617a }
+.flow-caption { font-weight: 600 }
+.net { font-size: clamp(24px, 7vw, 32px); font-weight: 650; letter-spacing: -.04em; margin: 8px 0 2px; overflow-wrap: anywhere }
+.columns { margin: 20px 0 18px; display: flex; background: repeating-linear-gradient(to top, #eaf0f9 0 1px, transparent 1px 40px) left top/100% 161px no-repeat }
+.columns button { flex: 1 1 0; min-width: 0; font-size: 11px; color: #65708b; border-radius: 9px; padding: 0 0 5px }
+.columns button[aria-pressed=true] { box-shadow: none; background: #e6effc90; color: var(--blue)!important }
+.bars { display: flex; gap: 5%; align-items: flex-end; justify-content: center; padding-top: 12px; height: 161px; margin-bottom: 8px }
+.bars span { border-radius: 5px 5px 2px 2px; width: min(30%, 17px) }
+.revenue, .legend span:first-child:before { background: #10ac82 }
+.spending, .legend span:last-child:before { background: #527bfa }
+.columns button:not([aria-pressed=true]) .bars span { opacity: .67 }
+.legend { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px }
+.legend span:before { content:''; display: inline-block; margin-right: 7px; width: 9px; height: 9px; border-radius: 3px }
+.legend b { display: block; color: #141d31; font-size: 17px; margin-top: 5px; overflow-wrap: anywhere }
+.show-flow { width: 100%; margin-top: 16px; height: 46px; border-top: 1px solid #eaf0f9; border-radius: 0; font-size: 14px; display: flex; gap: 6px; justify-content: center; align-items: center; color: var(--blue) }
+.show-flow[aria-expanded=true] svg { transform: rotate(180deg) }
+.flow-empty { padding: 24px; text-align: center }
+.flow-empty svg { display: block; margin: 0 auto 12px; color: var(--blue) }

@@ -314,6 +314,7 @@ test("Only members can create or settle a plan, payments survive retries and a f
   const command = {
     op: "create",
     kind: "borrow",
+    appearance: { icon: "wallet", color: "blue" },
     accountId: a.accounts[0].id,
     amount: 4000,
     installment: 0,
@@ -350,6 +351,7 @@ test("Only members can create or settle a plan, payments survive retries and a f
   wrong.action.revision = 1;
   expect((await call("changes", token, wrong)).status).toBe(400);
   const newBook = await personal(await start(640));
+  expect(newBook.plans[0].appearance).toEqual(command.appearance);
   expect(newBook.plans[0].payments).toEqual([
     expect.objectContaining({ amount: 1500, interest: 0 }),
   ]);
@@ -565,4 +567,54 @@ test("Currency corrections require explicit confirmation and preserve minor unit
   const book = await personal(token);
   expect(book.entries[0].amount).toBe(-213);
   expect(book.accounts[0].currency).toBe("RUB");
+});
+
+test("Only approved icons and tints survive database reads, reset removes both", async () => {
+  const token = await start(762),
+    space = await personal(token),
+    original = space.accounts[0];
+  const change = async (revision: number, action: unknown) =>
+    (
+      await call("changes", token, {
+        spaceId: space.id,
+        requestId: randomUUID(),
+        revision,
+        action,
+      })
+    ).status;
+  const appearance = { icon: "plane", color: "violet" };
+  const entry = {
+    id: randomUUID(),
+    accountId: original.id,
+    category: "Кафе",
+    amount: -400,
+  };
+  expect(
+    await change(0, {
+      type: "add",
+      entry: { ...entry, appearance: { icon: "<script>", color: "red" } },
+    }),
+  ).toBe(400);
+  expect(
+    await change(0, { type: "add", entry: { ...entry, appearance } }),
+  ).toBe(201);
+  expect(
+    await change(1, {
+      type: "account",
+      original,
+      account: { ...original, appearance },
+    }),
+  ).toBe(201);
+  const next = await personal(token);
+  expect(next.accounts[0].appearance).toEqual(appearance);
+  expect(next.entries[0].appearance).toEqual(appearance);
+  expect(
+    await change(2, { type: "account", original, account: original }),
+  ).toBe(201);
+  expect(
+    await change(3, { type: "edit", original: entry, fields: entry }),
+  ).toBe(201);
+  const clean = await personal(token);
+  expect(clean.accounts[0].appearance).toBeUndefined();
+  expect(clean.entries[0].appearance).toBeUndefined();
 });

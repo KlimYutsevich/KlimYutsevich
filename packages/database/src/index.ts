@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type Prisma } from "./generated/client.ts";
+import { PrismaClient, Prisma } from "./generated/client.ts";
 
 export type Transaction = Prisma.TransactionClient;
 export function connect(url: string) {
@@ -10,3 +10,5 @@ export function connect(url: string) {
   });
 }
 export type Database = ReturnType<typeof connect>;
+
+export const emptyJson = Prisma.DbNull;

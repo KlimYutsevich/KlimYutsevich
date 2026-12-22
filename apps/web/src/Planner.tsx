@@ -1,3 +1,4 @@
+import { AppearancePicker, Tile } from "./Appearance";
 import { PlusPanel, type Offer } from "./Plus";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
@@ -111,9 +112,7 @@ export function Planner(props: Props) {
         onClick={() => setDialog(p)}
         data-kind={p.kind}
       >
-        <i>
-          <Icon size={20} />
-        </i>
+        <Tile fallback={Icon} value={p.appearance} />
         <span>
           {masked ? label : p.name}
           <small>
@@ -247,6 +246,7 @@ function PlanDialog({
   const [name, setName] = useState("");
   const [due, setDue] = useState("");
   const [account, setAccount] = useState(original?.accountId ?? wallets[0].id);
+  const [appearance, setAppearance] = useState(original?.appearance);
   const [funded, setFunded] = useState(true);
   const [amount, setAmount] = useState(
     original && kind === "bill" ? decimal(original.amount, currency) : "",
@@ -308,6 +308,7 @@ function PlanDialog({
       if (installment === null) return setError("Укажи ежемесячный платёж.");
       void commit({
         op: "create",
+        appearance,
         accountId: account,
         name: name.trim(),
         amount: value,
@@ -537,6 +538,13 @@ function PlanDialog({
                     </label>
                   )}
                 </>
+              )}
+              {!original && (
+                <AppearancePicker
+                  value={appearance}
+                  onChange={setAppearance}
+                  fallback={kinds[kind][1]}
+                />
               )}
               {goal && (
                 <p className="helper">

@@ -1,3 +1,5 @@
+import { categoryIcon, Tile } from "./Appearance";
+import { haptic } from "./telegram";
 import { downloadHistory } from "./export";
 import type { Classify } from "./QuickEntry";
 import type { Offer } from "./Plus";
@@ -9,20 +11,12 @@ import {
   List,
   ArrowDownLeft,
   SlidersHorizontal,
-  ArrowLeftRight,
   ArrowUpRight,
-  Coffee,
-  Car,
   Eye,
   EyeOff,
-  Gift,
   House,
   Plus,
-  ShoppingBag,
   Trophy,
-  Wallet,
-  Ellipsis,
-  type LucideIcon,
 } from "lucide-react";
 import type { Entry, Group, Account } from "@finlad/finance";
 import {
@@ -46,17 +40,6 @@ const Planner = lazy(() =>
 const Insights = lazy(() =>
   import("./Insights").then((module) => ({ default: module.Insights })),
 );
-
-const icons: Record<string, LucideIcon> = {
-  Кафе: Coffee,
-  Продукты: ShoppingBag,
-  Зарплата: Wallet,
-  Дом: House,
-  Транспорт: Car,
-  Подарок: Gift,
-  Другое: Ellipsis,
-  Перевод: ArrowLeftRight,
-};
 
 function Header({
   earned,
@@ -270,9 +253,6 @@ function History({
           const { amount, category, time } = row;
           const source = currencies.get(row.accountId)!;
           const target = row.to ? currencies.get(row.to) : undefined;
-          const Icon = Object.hasOwn(icons, category)
-            ? icons[category]
-            : Ellipsis;
           const caption =
             time === null
               ? "Пример"
@@ -295,9 +275,11 @@ function History({
                   onClick={() => onEdit(row)}
                 />
               )}
-              <i data-category={category}>
-                <Icon size={22} />
-              </i>
+              <Tile
+                fallback={categoryIcon(category)}
+                category={category}
+                value={row.time === null ? undefined : row.appearance}
+              />
               <div>
                 <span>{category}</span>
                 {row.time !== null && row.note && !masked && (
@@ -399,7 +381,7 @@ export default function App({
           : "Операция сохранена",
     };
     setToast(messages[action]);
-    window.Telegram?.WebApp.HapticFeedback?.notificationOccurred("success");
+    haptic("success");
   }
 
   const budgetProps = {

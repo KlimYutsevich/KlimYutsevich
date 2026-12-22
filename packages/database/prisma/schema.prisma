@@ -64,6 +64,7 @@ model Membership {
 }
 
 model Account {
+  appearance Json?
   id String @db.Uuid
   spaceId String @db.Uuid
   space Space @relation(fields:[spaceId],references:[id],onDelete:Cascade)
@@ -99,6 +100,7 @@ model Budget {
 }
 
 model Operation {
+  appearance Json?
   id String @db.Uuid
   spaceId String @db.Uuid
   accountId String @db.Uuid
@@ -128,6 +130,7 @@ model Mutation {
 }
 
 model PlanItem {
+  appearance Json?
   id String @db.Uuid
   spaceId String @db.Uuid
   accountId String @db.Uuid

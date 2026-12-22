@@ -1,3 +1,4 @@
+import { emptyJson } from "@finlad/database";
 import { planAccess, type Stars } from "./stars";
 import {
   BadRequestException,
@@ -12,6 +13,7 @@ import {
   checkCurrencyEdit,
   finished,
   accountSchema,
+  appearanceSchema,
   balances,
   changeEntries,
   budgetChangeSchema,
@@ -38,6 +40,7 @@ const label = z.object({
   name: z.string().trim().min(1).max(32),
 });
 const fields = z.object({
+  appearance: appearanceSchema.optional(),
   amount: z
     .int()
     .min(-limit)
@@ -87,7 +90,12 @@ async function readSpace(tx: Transaction, spaceId: string, group: Group) {
         where: { spaceId },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       })
-    ).map((a) => ({ ...a, group, opening: Number(a.opening) })),
+    ).map((a) => ({
+      ...a,
+      group,
+      appearance: a.appearance ?? undefined,
+      opening: Number(a.opening),
+    })),
   );
   const labels = labelsSchema.parse(
     (
@@ -107,6 +115,7 @@ async function readSpace(tx: Transaction, spaceId: string, group: Group) {
         time: row.occurredAt.getTime(),
         category: row.category,
         amount: Number(row.amount),
+        appearance: row.appearance ?? undefined,
         note: row.note ?? undefined,
         to: row.targetId ?? undefined,
         received: row.received === null ? undefined : Number(row.received),
@@ -134,6 +143,7 @@ async function readSpace(tx: Transaction, spaceId: string, group: Group) {
       ...row,
       group,
       amount: Number(row.amount),
+      appearance: row.appearance ?? undefined,
       installment: Number(row.installment),
       created: Number(row.created),
     })),
@@ -254,6 +264,7 @@ async function write(
             accountId,
             name,
             kind: current.kind,
+            appearance: current.appearance,
             amount,
             installment,
             due,
@@ -301,7 +312,10 @@ async function write(
       ...planRows(book.plans, kind),
     ]);
     if (original)
-      await tx.account.update({ where: { spaceId_id: { spaceId, id } }, data });
+      await tx.account.update({
+        where: { spaceId_id: { spaceId, id } },
+        data: { ...data, appearance: data.appearance ?? emptyJson },
+      });
     else await tx.account.create({ data: { ...data, spaceId, id } });
     return id;
   }
@@ -355,6 +369,7 @@ async function write(
     accountId: entry.accountId,
     amount: entry.amount,
     category: entry.category,
+    appearance: entry.appearance ?? emptyJson,
     note: entry.note ?? null,
     targetId: entry.to ?? null,
     received: entry.received ?? null,

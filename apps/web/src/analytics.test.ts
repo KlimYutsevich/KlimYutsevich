@@ -45,3 +45,35 @@ test("Обороты на границе года разделены по вал
   ]);
   expect(activity(rows, wallets, "RUB", "all", january)).toHaveLength(6);
 });
+
+import { cashFlow } from "./analytics";
+test("График учитывает начало года и 29 февраля, пропускает переводы и записи без даты", () => {
+  const base = {
+    category: "Дом",
+    accountId: "a",
+    to: undefined,
+    received: undefined,
+  };
+  const dated = {
+    ...base,
+    id: "x",
+    group: "personal" as const,
+    amount: -123,
+    time: new Date(2024, 1, 29, 23, 59).getTime(),
+  };
+  const rows = [
+    dated,
+    { ...dated, id: "y", time: new Date(2023, 11, 31).getTime(), amount: 700 },
+    { ...dated, to: "b" },
+    overview("personal", []).rows[0],
+  ];
+  const date = new Date(2024, 1, 1);
+  expect(cashFlow(rows, "month", date)[4]).toMatchObject({
+    expense: 123,
+    income: 0,
+  });
+  expect(cashFlow(rows, "year", date)[1].rows).toEqual([dated]);
+  expect(cashFlow(rows, "all", date).map((p) => p.income)).toEqual([
+    0, 0, 0, 700, 0, 0,
+  ]);
+});
