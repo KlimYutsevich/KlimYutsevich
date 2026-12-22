@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FINLAD_PORT:-8080}:3100"
+    environment:
+      DATABASE_URL: postgresql://finlad:${POSTGRES_PASSWORD:?Set a local database password}@db:5432/finlad
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Run bash scripts/finlad.sh first}
+      FINLAD_STARS_ENABLED: ${FINLAD_STARS_ENABLED:-0}
+      FINLAD_STARS_PRICE: ${FINLAD_STARS_PRICE:-}
+      FINLAD_FREE_PLANS: ${FINLAD_FREE_PLANS:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      FINLAD_TERMS_URL: ${FINLAD_TERMS_URL:-}
+      FINLAD_SUPPORT: ${FINLAD_SUPPORT:-}
+      FINLAD_PUBLIC_URL: ${FINLAD_PUBLIC_URL:-}
+      FINLAD_AI_ENABLED: "0"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+      start_period: 20s

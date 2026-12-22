@@ -11,7 +11,9 @@ const app = await createServer(
   starsFromEnv(token),
   assistantFromEnv(),
 );
-await app.listen(3100, "127.0.0.1");
+const dist = process.env.FINLAD_WEB_DIST;
+if (dist) app.useStaticAssets(dist, { dotfiles: "deny", index: "index.html" });
+await app.listen(3100, dist ? "0.0.0.0" : "127.0.0.1");
 console.log("FinLad API ready on port 3100");
 async function close() {
   await app.close();
