@@ -1,3 +1,4 @@
+import { downloadHistory } from "./export";
 import type { Classify } from "./QuickEntry";
 import type { Offer } from "./Plus";
 import { lazy, Suspense } from "react";
@@ -114,12 +115,14 @@ function Header({
 
 function History({
   full = false,
+  exportGroup,
   rows: all,
   masked,
   onEdit,
   wallets,
 }: {
   full?: boolean;
+  exportGroup?: Group;
   onEdit: (row: Entry) => void;
   wallets: Account[];
   rows: ReturnType<typeof overview>["rows"];
@@ -128,6 +131,7 @@ function History({
   const currencies = new Map(wallets.map((a) => [a.id, a.currency]));
   const names = new Map(wallets.map((a) => [a.id, a.name]));
   const [expanded, setExpanded] = useState(full);
+  const [exportError, setExportError] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
@@ -152,6 +156,7 @@ function History({
           .includes(search.trim().toLowerCase());
       })
     : all;
+  const savedCount = rows.filter((row) => row.time !== null).length;
   return (
     <section>
       <div className="heading">
@@ -227,6 +232,30 @@ function History({
               Сбросить
             </button>
           </div>
+          {exportGroup && !masked && savedCount > 0 && (
+            <>
+              <button
+                type="button"
+                className="text-button"
+                id="export"
+                onClick={() => {
+                  setExportError(false);
+                  try {
+                    downloadHistory(exportGroup, wallets, rows);
+                  } catch {
+                    setExportError(true);
+                  }
+                }}
+              >
+                Скачать CSV · {groups[exportGroup].name} ({savedCount})
+              </button>
+              {exportError && (
+                <p role="alert">
+                  Не удалось сохранить файл. Попробуй в другом браузере.
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
       {!rows.length && (
@@ -545,6 +574,7 @@ export default function App({
       ) : tab === "home" || tab === "history" ? (
         <History
           full={tab === "history"}
+          exportGroup={tab === "history" && !blocked ? group : undefined}
           wallets={wallets}
           onEdit={setEditing}
           key={group + tab}
