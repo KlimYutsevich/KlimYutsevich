@@ -1,3 +1,6 @@
+import { groupSchema, StaleEntry } from "./shared";
+export { StaleEntry } from "./shared";
+export * from "./planning";
 import { currencySchema } from "./currency";
 export * from "./currency";
 import { z } from "zod";
@@ -28,7 +31,6 @@ export function summarize(
   return { income, expense, balance };
 }
 
-const groupSchema = z.enum(["personal", "family"]);
 export const accountSchema = z.object({
   id: z.string().min(1),
   group: groupSchema,
@@ -140,8 +142,6 @@ export type Change = (
   | { type: "delete"; original: Entry }
 ) & { newLabel?: Label };
 
-export class StaleEntry extends Error {}
-
 export function changeEntries(
   entries: Entry[],
   change: Change,
@@ -197,7 +197,10 @@ export const accountListSchema = z
   );
 
 export type Posting = Pick<Entry, "accountId" | "amount" | "to" | "received">;
-export function balances(accounts: Account[], postings: Posting[]) {
+export function balances(
+  accounts: Account[],
+  postings: (Posting & { principal?: boolean })[],
+) {
   // A transfer is one record with two legs. Never persist derived balances.
   const currencies = new Map(accounts.map((a) => [a.id, a.currency]));
   const totals = new Map(accounts.map((a) => [a.id, BigInt(a.opening)]));
@@ -209,7 +212,7 @@ export function balances(accounts: Account[], postings: Posting[]) {
     totals.set(row.accountId, from + BigInt(row.amount));
     if (row.to === undefined) {
       if (row.received !== undefined) throw new Error("Missing destination");
-      activity.push(row);
+      if (!row.principal) activity.push(row);
       continue;
     }
     const target = totals.get(row.to);

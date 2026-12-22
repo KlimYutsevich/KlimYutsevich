@@ -10,6 +10,11 @@ import {
   balances,
   changeEntries,
   budgetChangeSchema,
+  planChangeSchema,
+  checkReservation,
+  changePlans,
+  readPlans,
+  planRows,
   changeBudgets,
   readBudgets,
   labelsSchema,
@@ -45,6 +50,7 @@ const changeSchema = z.object({
   requestId: z.uuid(),
   action: z.discriminatedUnion("type", [
     budgetChangeSchema,
+    planChangeSchema,
     z.object({
       type: z.literal("add"),
       entry: fields.extend({ id: z.uuid() }),
@@ -112,7 +118,22 @@ async function readSpace(tx: Transaction, spaceId: string, group: Group) {
     accounts,
     labels,
   );
-  return { accounts, labels, entries, budgets };
+  const plans = readPlans(
+    (
+      await tx.planItem.findMany({
+        where: { spaceId },
+        orderBy: { created: "desc" },
+      })
+    ).map((row) => ({
+      ...row,
+      group,
+      amount: Number(row.amount),
+      installment: Number(row.installment),
+      created: Number(row.created),
+    })),
+    accounts,
+  );
+  return { accounts, labels, entries, budgets, plans };
 }
 
 export function snapshot(db: Database, personId: string) {
@@ -182,6 +203,57 @@ async function write(
   action: Action,
 ) {
   const book = await readSpace(tx, spaceId, kind);
+  if (action.type === "plan") {
+    const { id, group, command } = action;
+    if (group !== kind) throw new BadRequestException();
+    const plans = changePlans(book, action);
+    const { wallets } = balances(book.accounts, [
+      ...book.entries,
+      ...planRows(plans, kind),
+    ]);
+    checkReservation(action, plans, wallets);
+    const where = { spaceId_id: { spaceId, id } };
+    if (command.op === "delete") await tx.planItem.delete({ where });
+    else {
+      const current = plans.find((p) => p.id === id)!;
+      const {
+        revision,
+        payments,
+        archived,
+        amount,
+        installment,
+        due,
+        funded,
+        accountId,
+        name,
+        created,
+      } = current;
+      if (command.op === "create") {
+        await tx.planItem.create({
+          data: {
+            id,
+            spaceId,
+            accountId,
+            name,
+            kind: current.kind,
+            amount,
+            installment,
+            due,
+            funded,
+            created,
+            revision,
+            payments,
+            archived,
+          },
+        });
+      } else
+        await tx.planItem.update({
+          where,
+          data: { revision, payments, archived },
+        });
+    }
+    return id;
+  }
   if (action.type === "budget") {
     const { id, group, ...data } = action.budget;
     if (group !== kind) throw new BadRequestException();
@@ -207,7 +279,10 @@ async function write(
     const accounts = original
       ? book.accounts.map((a) => (a.id === id ? account : a))
       : [...book.accounts, account];
-    balances(accountListSchema.parse(accounts), book.entries);
+    balances(accountListSchema.parse(accounts), [
+      ...book.entries,
+      ...planRows(book.plans, kind),
+    ]);
     if (original)
       await tx.account.update({ where: { spaceId_id: { spaceId, id } }, data });
     else await tx.account.create({ data: { ...data, spaceId, id } });
@@ -239,6 +314,10 @@ async function write(
   const where = { spaceId_id: { spaceId, id } };
   if (action.type === "delete") {
     if (!original) throw new NotFoundException();
+    balances(book.accounts, [
+      ...book.entries.filter((row) => row.id !== id),
+      ...planRows(book.plans, kind),
+    ]);
     await tx.operation.delete({ where });
     return id;
   }
@@ -253,7 +332,7 @@ async function write(
       : { type: "edit", original: original!, fields: action.fields },
     book.labels,
   );
-  balances(book.accounts, next);
+  balances(book.accounts, [...next, ...planRows(book.plans, kind)]);
   const entry: Entry = next.find((item) => item.id === id)!;
   const data = {
     accountId: entry.accountId,

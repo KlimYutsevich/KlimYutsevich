@@ -69,6 +69,7 @@ model Account {
   kind String
   currency String @db.Char(3)
   opening BigInt
+  plans PlanItem[]
   source Operation[] @relation("source")
   target Operation[] @relation("target")
   @@id([spaceId,id])
@@ -122,4 +123,22 @@ model Mutation {
   targetId String @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz
   @@id([spaceId,actorId,requestId])
+}
+
+model PlanItem {
+  id String @db.Uuid
+  spaceId String @db.Uuid
+  accountId String @db.Uuid
+  account Account @relation(fields:[spaceId,accountId],references:[spaceId,id],onDelete:Cascade)
+  kind String
+  name String @db.VarChar(48)
+  amount BigInt
+  installment BigInt
+  due String @db.VarChar(10)
+  funded Boolean
+  created BigInt
+  revision Int
+  archived Boolean
+  payments Json
+  @@id([spaceId,id])
 }

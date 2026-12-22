@@ -14,7 +14,12 @@ export function activity(
     wallets.filter((a) => a.currency === currency).map((a) => a.id),
   );
   return rows.filter((row) => {
-    if (row.to || !ids.has(row.accountId)) return false;
+    if (
+      ("principal" in row && row.principal) ||
+      row.to ||
+      !ids.has(row.accountId)
+    )
+      return false;
     if (period === "all") return true;
     if (row.time === null) return false;
     const created = new Date(row.time);
@@ -28,7 +33,12 @@ export function activity(
 export function split(rows: Rows, income: boolean) {
   const values = new Map<string, number>();
   for (const row of rows) {
-    if (row.to || row.amount > 0 !== income) continue;
+    if (
+      ("principal" in row && row.principal) ||
+      row.to ||
+      row.amount > 0 !== income
+    )
+      continue;
     values.set(
       row.category,
       (values.get(row.category) ?? 0) + Math.abs(row.amount),
@@ -72,7 +82,8 @@ export function budgetProgress(
 export function monthlySpending(monthRows: Rows) {
   const values = new Map<string, number>();
   for (const row of monthRows) {
-    if (row.to || row.amount >= 0) continue;
+    if (("principal" in row && row.principal) || row.to || row.amount >= 0)
+      continue;
     values.set(row.category, (values.get(row.category) ?? 0) - row.amount);
     values.set("", (values.get("") ?? 0) - row.amount);
   }

@@ -285,3 +285,62 @@ test("Monthly limits enforce membership, validation, uniqueness, revision and pe
   ).toBe(201);
   expect((await personal(token)).budgets).toEqual([]);
 });
+
+test("Only members can create or settle a plan, payments survive retries and a fresh session", async () => {
+  const token = await start(640),
+    other = await start(641);
+  const a = await personal(token),
+    b = await personal(other);
+  const id = randomUUID();
+  const base = { type: "plan", group: "personal", id };
+  const command = {
+    op: "create",
+    kind: "borrow",
+    accountId: a.accounts[0].id,
+    amount: 4000,
+    installment: 0,
+    due: "2027-01-30",
+    name: "Заём",
+    funded: true,
+  };
+  const request = (revision: number, command: object) => ({
+    spaceId: a.id,
+    requestId: randomUUID(),
+    revision,
+    action: { ...base, revision, command },
+  });
+  expect(
+    (
+      await call(
+        "changes",
+        token,
+        request(0, { ...command, accountId: b.accounts[0].id }),
+      )
+    ).status,
+  ).toBe(400);
+  expect((await call("changes", token, request(0, command))).status).toBe(201);
+  expect((await personal(other)).plans).toEqual([]);
+  const pay = { op: "pay", amount: 1500, interest: 0 };
+  const body = request(1, pay);
+  body.action.revision = 0;
+  expect((await call("changes", other, body)).status).toBe(404);
+  expect((await call("changes", token, body)).status).toBe(201);
+  expect((await (await call("changes", token, body)).json()).duplicate).toBe(
+    true,
+  );
+  const wrong = request(2, { ...pay, amount: 2501 });
+  wrong.action.revision = 1;
+  expect((await call("changes", token, wrong)).status).toBe(400);
+  const newBook = await personal(await start(640));
+  expect(newBook.plans[0].payments).toEqual([
+    expect.objectContaining({ amount: 1500, interest: 0 }),
+  ]);
+  const undo = request(2, { op: "undo" });
+  undo.action.revision = 1;
+  expect((await call("changes", token, undo)).status).toBe(201);
+  expect((await personal(token)).plans[0].payments).toEqual([]);
+  const cancel = request(3, { op: "delete" });
+  cancel.action.revision = 2;
+  expect((await call("changes", token, cancel)).status).toBe(201);
+  expect((await personal(token)).plans).toEqual([]);
+});

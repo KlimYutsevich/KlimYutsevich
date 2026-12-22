@@ -9,6 +9,8 @@ import {
   accountListSchema,
   labelsSchema,
   readEntries,
+  readPlans,
+  planRows,
   readBudgets,
   balances,
 } from "@finlad/finance";
@@ -31,6 +33,7 @@ const spaceSchema = z.object({
   labels: labelsSchema,
   entries: z.array(z.unknown()),
   budgets: z.array(z.unknown()),
+  plans: z.array(z.unknown()),
 });
 const responseSchema = z.object({ spaces: z.array(spaceSchema) });
 
@@ -47,6 +50,7 @@ export function parseSnapshot(data: unknown) {
     entries: [],
     labels: [],
     budgets: [],
+    plans: [],
   };
   for (const space of spaces) {
     const { accounts, labels, kind } = space;
@@ -56,7 +60,9 @@ export function parseSnapshot(data: unknown) {
       [...entries, ...labels, ...accounts].some((row) => row.group !== kind)
     )
       throw new Error("Unexpected workspace");
-    balances(accounts, entries);
+    const plans = readPlans(space.plans, accounts);
+    balances(accounts, [...entries, ...planRows(plans, kind)]);
+    book.plans.push(...plans);
     book.accounts.push(...accounts);
     book.entries.push(...entries);
     book.labels.push(...labels);
@@ -175,13 +181,15 @@ export function Remote({ api }: { api: Api }) {
   }
   async function write(action: Action) {
     const { group } =
-      action.type === "add"
-        ? action.entry
-        : action.type === "account"
-          ? action.account
-          : action.type === "budget"
-            ? action.budget
-            : action.original;
+      action.type === "plan"
+        ? action
+        : "entry" in action
+          ? action.entry
+          : "account" in action
+            ? action.account
+            : "budget" in action
+              ? action.budget
+              : action.original;
     const space = spaces.find((item) => item.kind === group);
     if (!space) throw new StaleEntry();
     const body = {

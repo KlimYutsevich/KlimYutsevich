@@ -1,5 +1,11 @@
 import {
   readEntries,
+  readPlans,
+  checkReservation,
+  changePlans,
+  planRows,
+  type PlanChange,
+  type PlanItem,
   changeBudgets,
   readBudgets,
   type Budget,
@@ -54,12 +60,14 @@ export type Book = {
   version: 2;
   entries: Entry[];
   budgets: Budget[];
+  plans: PlanItem[];
   accounts: Account[];
   labels: Label[];
 };
 export type Action =
   | Change
   | BudgetChange
+  | PlanChange
   | { type: "account"; account: Account; original: Account | null };
 
 export function overview(
@@ -67,10 +75,14 @@ export function overview(
   entries: Entry[],
   accounts = defaults,
   demo = true,
+  plans: PlanItem[] = [],
 ) {
   const local = accounts.filter((a) => a.group === group);
   const rows = [
-    ...entries.filter((entry) => entry.group === group),
+    ...[
+      ...entries.filter((entry) => entry.group === group),
+      ...planRows(plans, group),
+    ].sort((a, b) => b.time - a.time),
     ...(demo ? groups[group].examples : []).map(([category, amount]) => ({
       category,
       amount,
@@ -85,7 +97,7 @@ export function overview(
 
 function check(book: Book) {
   for (const group of ["personal", "family"] as const)
-    overview(group, book.entries, book.accounts);
+    overview(group, book.entries, book.accounts, true, book.plans);
   return book;
 }
 
@@ -97,6 +109,7 @@ export function readBook(raw: string | null): Book {
       entries: readEntries(raw),
       accounts: defaults,
       budgets: [],
+      plans: [],
       labels: [],
     });
   if (
@@ -113,6 +126,7 @@ export function readBook(raw: string | null): Book {
   return check({
     version: 2,
     labels,
+    plans: readPlans("plans" in value ? value.plans : [], accounts),
     budgets: readBudgets(
       "budgets" in value ? value.budgets : [],
       accounts,
@@ -132,6 +146,18 @@ export function loadDemo() {
 }
 
 export function apply(book: Book, action: Action): Book {
+  if (action.type === "plan") {
+    const plans = changePlans(book, action);
+    const { wallets } = overview(
+      action.group,
+      book.entries,
+      book.accounts,
+      true,
+      plans,
+    );
+    checkReservation(action, plans, wallets);
+    return { ...book, plans };
+  }
   if (action.type === "budget")
     return { ...book, budgets: changeBudgets(book, action) };
   if (action.type !== "account") {

@@ -31,12 +31,15 @@ import {
   type Action,
 } from "./demo";
 import { money } from "./money";
-import { quote, type Currency } from "@finlad/finance";
+import { quote, dayKey, type Currency } from "@finlad/finance";
 import { Budgets } from "./Budgets";
-import { activity, monthKey } from "./analytics";
+import { activity, monthKey, budgetProgress } from "./analytics";
 import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
 
+const Planner = lazy(() =>
+  import("./Planner").then((m) => ({ default: m.Planner })),
+);
 const Insights = lazy(() =>
   import("./Insights").then((module) => ({ default: module.Insights })),
 );
@@ -253,7 +256,7 @@ function History({
               key={row.time === null ? "example" + index : row.id}
               className={amount > 0 ? "positive" : ""}
             >
-              {row.time !== null && (
+              {row.time !== null && !("planId" in row) && (
                 <button
                   className="edit-row"
                   disabled={masked}
@@ -290,7 +293,7 @@ function History({
                   </small>
                 )}
               </b>
-              {row.time !== null && !masked && (
+              {row.time !== null && !("planId" in row) && !masked && (
                 <span className="chevron" aria-hidden="true">
                   ›
                 </span>
@@ -314,7 +317,7 @@ export default function App({
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
-  const { entries, accounts, labels, budgets } = remote ?? demo!;
+  const { entries, accounts, labels, budgets, plans } = remote ?? demo!;
   const blocked = demo?.blocked ?? false;
   const hasFamily = accounts.some((a) => a.group === "family");
   const [toast, setToast] = useState("");
@@ -336,6 +339,7 @@ export default function App({
     entries,
     accounts,
     !remote,
+    plans,
   );
 
   useEffect(() => {
@@ -350,6 +354,7 @@ export default function App({
     if (!remote) setDemo({ ...next, blocked: false });
     const messages = {
       budget: "Лимиты обновлены",
+      plan: "План обновлён",
       account: "Счёт сохранён",
       delete: "Операция удалена",
       edit: "Изменения сохранены",
@@ -373,15 +378,18 @@ export default function App({
   };
   const [month, setMonth] = useState(() => new Date());
   useEffect(() => {
-    const next = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-    // Browser timers are limited to roughly 24.8 days.
+    const next = new Date(
+      month.getFullYear(),
+      month.getMonth(),
+      month.getDate() + 1,
+    );
     const timer = setTimeout(
       () => setMonth(new Date()),
-      Math.min(next.getTime() - Date.now(), 2_000_000_000),
+      next.getTime() - Date.now(),
     );
     function refreshMonth() {
       const now = new Date();
-      if (monthKey(now) !== monthKey(month)) setMonth(now);
+      if (dayKey(now) !== dayKey(month)) setMonth(now);
     }
     document.addEventListener("visibilitychange", refreshMonth);
     return () => {
@@ -390,6 +398,7 @@ export default function App({
     };
   }, [month]);
 
+  const monthRows = activity(rows, wallets, currency, "month", month);
   return (
     <main>
       <Header
@@ -445,6 +454,15 @@ export default function App({
               >
                 {masked ? <EyeOff /> : <Eye />}
               </button>
+              <button
+                id="open-plan"
+                onClick={() => {
+                  setTab("plan");
+                  window.scrollTo(0, 0);
+                }}
+              >
+                План <span aria-hidden="true">›</span>
+              </button>
             </div>
             <h1
               id="balance"
@@ -485,7 +503,7 @@ export default function App({
             compact
             key={group + currency + monthKey(month)}
             date={month}
-            monthRows={activity(rows, wallets, currency, "month", month)}
+            monthRows={monthRows}
           />
           <Accounts
             key={"accounts-" + group}
@@ -497,7 +515,27 @@ export default function App({
           />
         </>
       )}
-      {tab === "home" || tab === "history" ? (
+      {tab === "plan" ? (
+        <Suspense fallback={<p role="status">Открываем план…</p>}>
+          <Planner
+            key={group + currency}
+            today={month}
+            plans={plans}
+            group={group}
+            currency={currency}
+            wallets={wallets}
+            balance={balance}
+            masked={masked}
+            blocked={blocked}
+            onSaved={(book) => onSaved(book, "plan")}
+            limitLeft={
+              budgetProgress(budgets, group, currency, month, monthRows).find(
+                (item) => !item.budget.category,
+              )?.left ?? null
+            }
+          />
+        </Suspense>
+      ) : tab === "home" || tab === "history" ? (
         <History
           full={tab === "history"}
           wallets={wallets}
@@ -543,10 +581,16 @@ export default function App({
               <button
                 key="add"
                 className="primary"
-                aria-label="Добавить операцию"
+                aria-label={
+                  tab === "plan" ? "Добавить в план" : "Добавить операцию"
+                }
                 id="add"
-                disabled={blocked}
-                onClick={() => setEditing(null)}
+                disabled={blocked || (tab === "plan" && masked)}
+                onClick={() =>
+                  tab === "plan"
+                    ? document.getElementById("new-plan")?.click()
+                    : setEditing(null)
+                }
               >
                 <Plus size={26} />
               </button>
