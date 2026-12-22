@@ -1,5 +1,9 @@
 import {
   readEntries,
+  changeBudgets,
+  readBudgets,
+  type Budget,
+  type BudgetChange,
   type Label,
   labelsSchema,
   changeEntries,
@@ -49,11 +53,14 @@ const defaults: Account[] = (["personal", "family"] as const).map((group) => ({
 export type Book = {
   version: 2;
   entries: Entry[];
+  budgets: Budget[];
   accounts: Account[];
   labels: Label[];
 };
 export type Action =
-  Change | { type: "account"; account: Account; original: Account | null };
+  | Change
+  | BudgetChange
+  | { type: "account"; account: Account; original: Account | null };
 
 export function overview(
   group: Group,
@@ -89,6 +96,7 @@ export function readBook(raw: string | null): Book {
       version: 2,
       entries: readEntries(raw),
       accounts: defaults,
+      budgets: [],
       labels: [],
     });
   if (
@@ -101,11 +109,17 @@ export function readBook(raw: string | null): Book {
   )
     throw new Error("Unknown demo version");
   const labels = labelsSchema.parse("labels" in value ? value.labels : []);
+  const accounts = accountListSchema.parse(value.accounts);
   return check({
     version: 2,
     labels,
+    budgets: readBudgets(
+      "budgets" in value ? value.budgets : [],
+      accounts,
+      labels,
+    ),
     entries: readEntries(JSON.stringify(value.entries), labels),
-    accounts: accountListSchema.parse(value.accounts),
+    accounts,
   });
 }
 
@@ -118,6 +132,8 @@ export function loadDemo() {
 }
 
 export function apply(book: Book, action: Action): Book {
+  if (action.type === "budget")
+    return { ...book, budgets: changeBudgets(book, action) };
   if (action.type !== "account") {
     const labels = action.newLabel
       ? labelsSchema.parse([...book.labels, action.newLabel])

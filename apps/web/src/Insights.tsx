@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { summarize, type Account, type Currency } from "@finlad/finance";
 import { activity, split, type Period, type Rows } from "./analytics";
+import { Budgets, type BudgetProps } from "./Budgets";
 import { money } from "./money";
 
 const colors = [
@@ -26,6 +27,7 @@ interface Props {
   currency: Currency;
   masked: boolean;
   calendar: boolean;
+  budgetProps: BudgetProps;
   history: (rows: Rows) => React.ReactNode;
 }
 
@@ -92,6 +94,7 @@ export function Insights({
   currency,
   masked,
   calendar,
+  budgetProps,
   history,
 }: Props) {
   const [date, setDate] = useState(() => new Date());
@@ -184,6 +187,14 @@ export function Insights({
         />
       ) : (
         <>
+          {period === "month" && (
+            <Budgets
+              {...budgetProps}
+              date={date}
+              monthRows={filtered}
+              key={year + "-" + month}
+            />
+          )}
           <div className="switch">
             {["Расходы", "Доходы"].map((label, i) => (
               <button

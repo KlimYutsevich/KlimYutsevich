@@ -9,6 +9,9 @@ import {
   accountSchema,
   balances,
   changeEntries,
+  budgetChangeSchema,
+  changeBudgets,
+  readBudgets,
   labelsSchema,
   readEntries,
   type Group,
@@ -41,6 +44,7 @@ const changeSchema = z.object({
   revision: z.int().nonnegative(),
   requestId: z.uuid(),
   action: z.discriminatedUnion("type", [
+    budgetChangeSchema,
     z.object({
       type: z.literal("add"),
       entry: fields.extend({ id: z.uuid() }),
@@ -98,7 +102,17 @@ async function readSpace(tx: Transaction, spaceId: string, group: Group) {
     ),
     labels,
   );
-  return { accounts, labels, entries };
+  const budgets = readBudgets(
+    (
+      await tx.budget.findMany({
+        where: { spaceId },
+        orderBy: [{ month: "desc" }, { category: "asc" }],
+      })
+    ).map((b) => ({ ...b, group, amount: Number(b.amount) })),
+    accounts,
+    labels,
+  );
+  return { accounts, labels, entries, budgets };
 }
 
 export function snapshot(db: Database, personId: string) {
@@ -168,6 +182,17 @@ async function write(
   action: Action,
 ) {
   const book = await readSpace(tx, spaceId, kind);
+  if (action.type === "budget") {
+    const { id, group, ...data } = action.budget;
+    if (group !== kind) throw new BadRequestException();
+    changeBudgets(book, action);
+    const where = { spaceId_id: { spaceId, id } };
+    if (action.remove) await tx.budget.delete({ where });
+    else if (action.previous === null)
+      await tx.budget.create({ data: { ...data, spaceId, id } });
+    else await tx.budget.update({ where, data: { amount: data.amount } });
+    return id;
+  }
   if (action.type === "account") {
     const { account, original } = action;
     const { id, group, ...data } = account;

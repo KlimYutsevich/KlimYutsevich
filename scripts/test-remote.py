@@ -125,6 +125,28 @@ def check_family(browser):
     expect(guest.locator("#editor")).to_have_count(0)
     expect(owner.locator("#rows")).to_contain_text("Общий билет", timeout=5000)
     assert balance(owner) == "−55₽"
+
+    owner.click("#new-budget")
+    owner.fill("#budget-amount", "100")
+    owner.click("#budget-editor .primary")
+    expect(guest.locator(".budget b")).to_have_text("Осталось 45 ₽", timeout=5000)
+    guest.click(".budget")
+    owner.click(".budget")
+    owner.fill("#budget-amount", "50")
+    owner.click("#budget-editor .primary")
+    expect(guest.locator(".budget b")).to_have_text("Сверх лимита 5 ₽", timeout=5000)
+    guest.fill("#budget-amount", "200")
+    guest.click("#budget-editor .primary")
+    expect(guest.locator("#budget-editor [role=alert]")).to_contain_text("изменились")
+    guest.click("#budget-editor .close")
+    guest.click(".budget")
+    guest.fill("#budget-amount", "60")
+    guest.click("#budget-editor .primary")
+    expect(owner.locator(".budget b")).to_have_text("Осталось 5 ₽", timeout=5000)
+    owner.click("[data-group=personal]")
+    expect(owner.locator(".budget")).to_have_count(0)
+    owner.click("[data-group=family]")
+    expect(owner.locator(".budget b")).to_have_text("Осталось 5 ₽")
     guest.click(".edit-row")
     owner.click("#family-menu")
     owner.click(".member .remove")
@@ -135,8 +157,9 @@ def check_family(browser):
     guest.reload()
     assert balance(guest) == "0₽"
     assert "Общий билет" not in guest.inner_text("main")
+    expect(guest.locator(".budget")).to_have_count(0)
     assert owner.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    print("Family join, WebSocket updates, privacy and revocation passed")
+    print("Family join, shared budget updates, conflict, privacy and revocation passed")
 
 
 if __name__ == "__main__":

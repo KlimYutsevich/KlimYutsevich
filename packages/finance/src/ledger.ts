@@ -247,3 +247,82 @@ export function balances(accounts: Account[], postings: Posting[]) {
   });
   return { wallets, statements };
 }
+
+const budgetAmount = z.int().positive().max(99999999999);
+export const budgetSchema = z.object({
+  id: z.uuid(),
+  group: groupSchema,
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  currency: currencySchema,
+  // An empty category means all expenses. Expense categories are never empty.
+  category: z.string().max(32),
+  amount: budgetAmount,
+});
+export type Budget = z.infer<typeof budgetSchema>;
+export const budgetChangeSchema = z.object({
+  type: z.literal("budget"),
+  budget: budgetSchema,
+  previous: budgetAmount.nullable(),
+  remove: z.boolean(),
+});
+export type BudgetChange = z.infer<typeof budgetChangeSchema>;
+
+function budgetKey(b: Budget) {
+  return [b.group, b.month, b.currency, b.category].join(":");
+}
+
+export function readBudgets(
+  raw: unknown,
+  accounts: Account[],
+  labels: Label[],
+) {
+  const budgets = z.array(budgetSchema).parse(raw);
+  const keys = new Set<string>();
+  const ids = new Set<string>();
+  const currencies = new Set(accounts.map((a) => a.group + ":" + a.currency));
+  const categories = {
+    personal: new Set(categoryOptions(labels, "personal", "expense")),
+    family: new Set(categoryOptions(labels, "family", "expense")),
+  };
+  for (const b of budgets) {
+    const key = budgetKey(b);
+    const id = b.group + ":" + b.id;
+    if (
+      keys.has(key) ||
+      ids.has(id) ||
+      !currencies.has(b.group + ":" + b.currency) ||
+      (b.category && !categories[b.group].has(b.category))
+    )
+      throw new RangeError();
+    keys.add(key);
+    ids.add(id);
+  }
+  return budgets;
+}
+
+export function changeBudgets(
+  book: { budgets: Budget[]; accounts: Account[]; labels: Label[] },
+  change: BudgetChange,
+) {
+  const { budget, previous, remove } = budgetChangeSchema.parse(change);
+  const index = book.budgets.findIndex(
+    (b) => b.group === budget.group && b.id === budget.id,
+  );
+  const current = book.budgets[index];
+  if (previous === null) {
+    if (remove) throw new RangeError();
+    if (current || book.budgets.some((b) => budgetKey(b) === budgetKey(budget)))
+      throw new StaleEntry();
+  } else if (
+    !current ||
+    previous !== current.amount ||
+    budgetKey(current) !== budgetKey(budget)
+  ) {
+    throw new StaleEntry();
+  }
+  const next = [...book.budgets];
+  if (remove) next.splice(index, 1);
+  else if (current) next[index] = budget;
+  else next.push(budget);
+  return readBudgets(next, book.accounts, book.labels);
+}

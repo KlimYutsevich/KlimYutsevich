@@ -44,6 +44,7 @@ model Space {
   members Membership[]
   accounts Account[]
   labels Label[]
+  budgets Budget[]
   changes Mutation[]
   @@unique([id,kind])
 }
@@ -80,6 +81,18 @@ model Label {
   kind String
   name String @db.VarChar(32)
   @@id([spaceId,kind,name])
+}
+
+model Budget {
+  id String @db.Uuid
+  spaceId String @db.Uuid
+  space Space @relation(fields:[spaceId],references:[id],onDelete:Cascade)
+  month String @db.VarChar(7)
+  currency String @db.Char(3)
+  category String @db.VarChar(32)
+  amount BigInt
+  @@id([spaceId,id])
+  @@unique([spaceId,month,currency,category])
 }
 
 model Operation {

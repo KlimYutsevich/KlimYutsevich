@@ -32,6 +32,8 @@ import {
 } from "./demo";
 import { money } from "./money";
 import { quote, type Currency } from "@finlad/finance";
+import { Budgets } from "./Budgets";
+import { activity, monthKey } from "./analytics";
 import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
 
@@ -312,7 +314,7 @@ export default function App({
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
-  const { entries, accounts, labels } = remote ?? demo!;
+  const { entries, accounts, labels, budgets } = remote ?? demo!;
   const blocked = demo?.blocked ?? false;
   const hasFamily = accounts.some((a) => a.group === "family");
   const [toast, setToast] = useState("");
@@ -346,19 +348,47 @@ export default function App({
     statements.find((item) => item.currency === chosen[group]) ?? statements[0];
   function onSaved(next: Book, action: Action["type"]) {
     if (!remote) setDemo({ ...next, blocked: false });
-    setToast(
-      action === "account"
-        ? "Счёт сохранён"
-        : action === "delete"
-          ? "Операция удалена"
-          : action === "edit"
-            ? "Изменения сохранены"
-            : next.entries.length === 1
-              ? "Получено достижение «Первый шаг»"
-              : "Операция сохранена",
-    );
+    const messages = {
+      budget: "Лимиты обновлены",
+      account: "Счёт сохранён",
+      delete: "Операция удалена",
+      edit: "Изменения сохранены",
+      add:
+        next.entries.length === 1
+          ? "Получено достижение «Первый шаг»"
+          : "Операция сохранена",
+    };
+    setToast(messages[action]);
     window.Telegram?.WebApp.HapticFeedback?.notificationOccurred("success");
   }
+
+  const budgetProps = {
+    group,
+    currency,
+    masked,
+    blocked,
+    labels,
+    budgets,
+    onSaved: (book: Book) => onSaved(book, "budget"),
+  };
+  const [month, setMonth] = useState(() => new Date());
+  useEffect(() => {
+    const next = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    // Browser timers are limited to roughly 24.8 days.
+    const timer = setTimeout(
+      () => setMonth(new Date()),
+      Math.min(next.getTime() - Date.now(), 2_000_000_000),
+    );
+    function refreshMonth() {
+      const now = new Date();
+      if (monthKey(now) !== monthKey(month)) setMonth(now);
+    }
+    document.addEventListener("visibilitychange", refreshMonth);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshMonth);
+    };
+  }, [month]);
 
   return (
     <main>
@@ -425,6 +455,7 @@ export default function App({
             >
               {money(balance, masked, currency)}
             </h1>
+            <p className="hero-period">За всё время</p>
             <div className="stats">
               <div>
                 <span className="in">
@@ -449,6 +480,13 @@ export default function App({
           ) : (
             <div className="spacer" />
           )}
+          <Budgets
+            {...budgetProps}
+            compact
+            key={group + currency + monthKey(month)}
+            date={month}
+            monthRows={activity(rows, wallets, currency, "month", month)}
+          />
           <Accounts
             key={"accounts-" + group}
             group={group}
@@ -476,6 +514,7 @@ export default function App({
             currency={currency}
             wallets={wallets}
             calendar={tab === "calendar"}
+            budgetProps={budgetProps}
             masked={masked}
             history={(items) => (
               <History

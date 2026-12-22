@@ -35,7 +35,7 @@ header small { color: #515f74; font-weight: 600; background: #e7ebf3; padding: 4
 .label { padding-left: 7px; color: #425676; font-weight: 500; font-size: 15px }
 #eye { width: 42px; height: 38px }
 #eye svg { width: 19px }
-h1 { margin: 0 7px 53px; font-size: clamp(29px, 8.6vw, 41px); letter-spacing: -.05em; overflow-wrap: anywhere }
+h1 { margin: 0 7px; font-size: clamp(29px, 8.6vw, 41px); letter-spacing: -.05em; overflow-wrap: anywhere }
 .stats { background: #ffffffef; padding: 14px 0; border-radius: 18px; font-size: 13px; color: #53617a }
 .stats div { padding: 0 clamp(10px, 4vw, 22px); min-width: 0 }
 .stats div + div { border-left: 1px solid #dfe5ef }
@@ -157,3 +157,22 @@ footer { padding: 8px 0 var(--safe); border-top: 1px solid #e6e9f1; background: 
 .calendar em { width:6px; height:6px; background:#e75577 }
 .calendar em.gain { background:#0b9a76 }
 .insights .helper { margin-top:14px }
+
+.budgets { margin: 0 0 14px }
+.budget-list { padding: 0 16px; background: white; border-radius: 20px }
+.budget { display: grid; width: 100%; text-align: left; gap: 9px; padding: 15px 0; border-radius: 0; overflow-wrap: anywhere }
+.budget + .budget { border-top: 1px solid #eff1f6 }
+.budget:disabled { opacity: 1 }
+.budget-title, .budget-detail { display: flex; align-items: center; justify-content: space-between; gap: 5px 8px; min-width: 0 }
+.budget-title { font-size: 15px }
+.budget-title svg { color: #78839a; flex-shrink: 0 }
+.budget-detail { flex-wrap: wrap; font-size: 13px; font-weight: 400; color: #526179; font-variant-numeric: tabular-nums }
+.budget-detail b { color: var(--blue); font-weight: 600 }
+.budget-bar, .budget-bar span { display: block; height: 7px; background: #e9effb; border-radius: 8px }
+.budget-bar span { background: linear-gradient(90deg, #4588ff, #2361ea) }
+.budgets [data-over=true] b { color: #bc2644 }
+.budget[data-over=true] .budget-bar span { background: #e3526e }
+#budget-editor p { overflow-wrap: anywhere; margin: 12px 0 }
+.hero-period { margin: 0 7px; height: 53px; padding-top: 21px; font-size: 13px; color: #425676 }
+.budget-start { display: flex; align-items: center; gap: 10px; padding: 16px; width: 100%; background: white; border-radius: 18px; color: var(--blue); font-size: 15px }
+.budget-start svg:last-child { margin-left: auto; color: #78839a }

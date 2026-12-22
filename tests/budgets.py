@@ -1,0 +1,91 @@
+"""Monthly spending limits on a narrow phone, in the local demo."""
+import os
+from playwright.sync_api import sync_playwright, expect
+
+
+def save_limit(page, value):
+    page.fill("#budget-amount", value)
+    page.click("#budget-editor .primary")
+    expect(page.locator("#budget-editor")).to_have_count(0)
+
+
+def save_expense(page, value):
+    page.fill("#amount", value)
+    page.click("#form .primary")
+    expect(page.locator("#editor")).to_have_count(0)
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+    page = browser.new_page(viewport={"width": 320, "height": 568}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(6000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(os.getenv("FINLAD_TEST_URL", "http://127.0.0.1:8080"))
+    initial = page.inner_text("#balance")
+    page.click("#new-budget")
+    for value in ["0", "-1", "1.015", "1000000000"]:
+        page.fill("#budget-amount", value)
+        page.click("#budget-editor .primary")
+        expect(page.locator("#budget-editor [role=alert]")).to_contain_text("Введи сумму")
+    save_limit(page, "100,01")
+    assert page.inner_text("#balance") == initial
+    expect(page.locator(".earned")).to_have_count(0)
+    page.click("#new-budget")
+    expect(page.locator("#budget-category option[value='']")).to_have_count(0)
+    page.select_option("#budget-category", "Кафе")
+    save_limit(page, "40")
+    page.reload()
+    totals = page.locator(".budget b")
+    expect(totals).to_have_text(["Осталось 100,01 ₽", "Осталось 40 ₽"])
+    page.click("#add")
+    page.select_option("#category", "Кафе")
+    save_expense(page, "50,01")
+    expect(totals).to_have_text(["Осталось 50 ₽", "Сверх лимита 10,01 ₽"])
+    page.click("#eye")
+    expect(page.locator(".budget-bar")).to_have_count(0)
+    expect(page.locator("#new-budget")).to_be_disabled()
+    expect(page.locator(".budget").first).to_be_disabled()
+    assert "₽" not in page.inner_text("main")
+    page.click("#eye")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("[data-group=family]")
+    expect(totals).to_have_count(0)
+    page.click("[data-group=personal]")
+    page.click("[data-tab=analytics]")
+    page.click("[data-period=month]")
+    expect(totals).to_have_text(["Осталось 50 ₽", "Сверх лимита 10,01 ₽"])
+    page.click("[aria-label=Назад]")
+    expect(totals).to_have_count(0)
+    page.click("#new-budget")
+    save_limit(page, "30")
+    expect(totals).to_have_text("Осталось 30 ₽")
+    page.click("[aria-label=Вперёд]")
+    page.click(".budget[data-category='Кафе']")
+    expect(page.locator("#budget-editor .budget-detail b")).to_have_text("Сверх лимита 10,01 ₽")
+    page.fill("#budget-amount", "60")
+    expect(page.locator("#budget-editor .budget-detail b")).to_have_text("Осталось 9,99 ₽")
+    save_limit(page, "50,01")
+    expect(totals).to_have_text(["Осталось 50 ₽", "Лимит исчерпан"])
+    page.click(".part")
+    page.click(".edit-row")
+    page.select_option("#category", "Дом")
+    save_expense(page, "20")
+    expect(totals).to_have_text(["Осталось 80,01 ₽", "Осталось 50,01 ₽"])
+    page.click("[data-tab=home]")
+    page.click(".edit-row")
+    page.click("#editor .remove")
+    page.click("#confirm .danger")
+    expect(totals).to_have_text(["Осталось 100,01 ₽", "Осталось 50,01 ₽"])
+    page.click(".budget[data-category='Кафе']")
+    page.click("#budget-editor .remove")
+    page.click("#budget-editor .actions button:text-is('Отмена')")
+    page.click("#budget-editor .remove")
+    page.click("#budget-editor .danger")
+    expect(totals).to_have_count(1)
+    page.reload()
+    expect(totals).to_have_text("Осталось 100,01 ₽")
+    assert page.inner_text("#balance") == initial
+    assert not errors, errors
+    browser.close()
+    print("Limits, corrections, privacy, month changes and deletion passed")

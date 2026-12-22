@@ -226,3 +226,62 @@ test("Family invitation is single-use, private accounts stay separate and revoca
   ).toBe(201);
   expect(await familySpace(member)).toBeUndefined();
 }, 20000);
+
+test("Monthly limits enforce membership, validation, uniqueness, revision and persistence", async () => {
+  const token = await start(631);
+  const other = await start(632);
+  const { id: spaceId } = await personal(token);
+  const budget = {
+    id: randomUUID(),
+    group: "personal",
+    category: "",
+    currency: "RUB",
+    amount: 230050,
+    month: "2026-03",
+  };
+  const action = { type: "budget", budget, previous: null, remove: false };
+  const create = { requestId: randomUUID(), revision: 0, spaceId, action };
+  function send(revision: number, patch: object) {
+    return call("changes", token, {
+      spaceId,
+      requestId: randomUUID(),
+      revision,
+      action: { ...action, ...patch },
+    });
+  }
+  expect((await call("changes", other, create)).status).toBe(404);
+  for (const patch of [
+    { group: "family" },
+    { category: "Зарплата" },
+    { amount: 0 },
+    { currency: "EUR" },
+    { month: "2026-13" },
+  ]) {
+    expect((await send(0, { budget: { ...budget, ...patch } })).status).toBe(
+      400,
+    );
+  }
+  expect((await call("changes", token, create)).status).toBe(201);
+  expect((await (await call("changes", token, create)).json()).duplicate).toBe(
+    true,
+  );
+  expect((await personal(other)).budgets).toEqual([]);
+  expect((await personal(await start(631))).budgets).toEqual([budget]);
+  expect(
+    (await send(1, { budget: { ...budget, id: randomUUID() } })).status,
+  ).toBe(409);
+  expect((await send(1, { previous: 1, remove: true })).status).toBe(409);
+  const updated = { ...budget, amount: 10001 };
+  expect(
+    (await send(1, { previous: budget.amount, budget: updated })).status,
+  ).toBe(201);
+  expect(
+    (await send(1, { previous: budget.amount, remove: true })).status,
+  ).toBe(409);
+  expect((await personal(token)).budgets).toEqual([updated]);
+  expect(
+    (await send(2, { previous: updated.amount, budget: updated, remove: true }))
+      .status,
+  ).toBe(201);
+  expect((await personal(token)).budgets).toEqual([]);
+});

@@ -9,6 +9,7 @@ import {
   accountListSchema,
   labelsSchema,
   readEntries,
+  readBudgets,
   balances,
 } from "@finlad/finance";
 import { type Action, type Book } from "./demo";
@@ -29,6 +30,7 @@ const spaceSchema = z.object({
   accounts: accountListSchema,
   labels: labelsSchema,
   entries: z.array(z.unknown()),
+  budgets: z.array(z.unknown()),
 });
 const responseSchema = z.object({ spaces: z.array(spaceSchema) });
 
@@ -39,7 +41,13 @@ export function parseSnapshot(data: unknown) {
     new Set(spaces.map((s) => s.kind)).size !== spaces.length
   )
     throw new Error("Missing membership");
-  const book: Book = { version: 2, accounts: [], entries: [], labels: [] };
+  const book: Book = {
+    version: 2,
+    accounts: [],
+    entries: [],
+    labels: [],
+    budgets: [],
+  };
   for (const space of spaces) {
     const { accounts, labels, kind } = space;
     const entries = readEntries(JSON.stringify(space.entries), labels);
@@ -52,6 +60,7 @@ export function parseSnapshot(data: unknown) {
     book.accounts.push(...accounts);
     book.entries.push(...entries);
     book.labels.push(...labels);
+    book.budgets.push(...readBudgets(space.budgets, accounts, labels));
   }
   return { book, spaces };
 }
@@ -170,7 +179,9 @@ export function Remote({ api }: { api: Api }) {
         ? action.entry
         : action.type === "account"
           ? action.account
-          : action.original;
+          : action.type === "budget"
+            ? action.budget
+            : action.original;
     const space = spaces.find((item) => item.kind === group);
     if (!space) throw new StaleEntry();
     const body = {
