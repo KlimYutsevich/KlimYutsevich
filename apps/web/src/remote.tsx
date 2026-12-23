@@ -1,9 +1,10 @@
 import { accessSchema, receiptList } from "./Plus";
-import { useEffect } from "react";
-import { io } from "socket.io-client";
+import { Profile } from "./Profile";
+import { useCallback, useState, useEffect } from "react";
+import type { Socket } from "socket.io-client";
 import { FamilyPanel, familySchema } from "./Family";
 import { SaveContext } from "./writer";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   StaleEntry,
@@ -104,19 +105,34 @@ export class Api {
     this.token = z.object({ token: z.string().min(1) }).parse(result).token;
     this.initData = "";
   }
+  forget() {
+    this.token = "";
+    this.initData = "";
+  }
   subscribe(refresh: () => void) {
-    const socket = io({
-      path: "/api/live",
-      transports: ["websocket"],
-      auth: { token: this.token },
-    });
-    socket.on("connect", refresh);
-    socket.on("refresh", refresh);
-    socket.on("disconnect", (reason) => {
-      if (reason === "io server disconnect") refresh();
-    });
+    let socket: Socket | undefined;
+    let closed = false;
+    // The initial budget and polling work even when live updates are unavailable.
+    void import("socket.io-client")
+      .then(({ io }) => {
+        if (closed || !this.token) return;
+        socket = io({
+          path: "/api/live",
+          transports: ["websocket"],
+          auth: { token: this.token },
+        });
+        socket.on("connect", refresh);
+        socket.on("refresh", refresh);
+        socket.on("disconnect", (reason) => {
+          if (reason === "io server disconnect") refresh();
+        });
+      })
+      .catch(() => {
+        /* The query still refreshes every 30 seconds. */
+      });
     return () => {
-      socket.disconnect();
+      closed = true;
+      socket?.disconnect();
     };
   }
   async snapshot() {
@@ -131,7 +147,14 @@ export class Api {
 }
 
 export function Remote({ api }: { api: Api }) {
+  const client = useQueryClient();
+  const [ended, setEnded] = useState(false);
+  const request = useCallback(
+    (path: string, body?: unknown) => api.request(path, body),
+    [api],
+  );
   const query = useQuery({
+    enabled: !ended,
     queryKey: ["book"],
     queryFn: () => api.snapshot(),
     retry: false,
@@ -141,8 +164,15 @@ export function Remote({ api }: { api: Api }) {
   });
   const { isSuccess, refetch } = query;
   useEffect(() => {
-    if (isSuccess) return api.subscribe(() => void refetch());
-  }, [api, isSuccess, refetch]);
+    if (isSuccess && !ended) return api.subscribe(() => void refetch());
+  }, [api, isSuccess, refetch, ended]);
+  if (ended)
+    return (
+      <main className="status" role="status">
+        <h2>Профиль удалён</h2>
+        <p>Все сеансы закрыты. Для нового бюджета открой приложение заново.</p>
+      </main>
+    );
   if (query.isPending)
     return (
       <main className="status" role="status">
@@ -317,7 +347,25 @@ export function Remote({ api }: { api: Api }) {
               }
             : undefined;
         }}
-        familyMenu={<FamilyPanel family={family} send={send} />}
+        familyMenu={
+          <>
+            <FamilyPanel family={family} send={send} />
+            <Profile
+              request={request}
+              personal={spaces.find((s) => s.kind === "personal")!}
+              family={
+                family && shared
+                  ? { ...family, revision: shared.revision }
+                  : undefined
+              }
+              onDeleted={() => {
+                api.forget();
+                setEnded(true);
+                client.removeQueries({ queryKey: ["book"] });
+              }}
+            />
+          </>
+        }
       />
     </SaveContext.Provider>
   );

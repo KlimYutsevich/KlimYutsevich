@@ -101,6 +101,11 @@ export function family(db: Database, personId: string, body: unknown) {
       return { spaceId };
     }
     const { spaceId } = action;
+    // Keep the same Person → Space lock order as account deletion and the chat.
+    if (action.type === "remove" || action.type === "leave") {
+      const affected = action.type === "remove" ? action.memberId : personId;
+      await tx.$queryRaw`SELECT id FROM "Person" WHERE id=${affected}::uuid FOR UPDATE`;
+    }
     const current = await lockSpace(tx, spaceId, personId);
     if (
       current.kind !== "family" ||
@@ -125,6 +130,10 @@ export function family(db: Database, personId: string, body: unknown) {
       where: { spaceId, personId: removed, role: "member" },
     });
     if (!result.count) throw new NotFoundException();
+    await tx.person.update({
+      where: { id: removed },
+      data: { remindFamily: false },
+    });
     return { spaceId, removed };
   });
 }

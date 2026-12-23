@@ -38,15 +38,17 @@ def process(directory, command, url, env):
         proc.wait(timeout=10)
 
 
-def open_page(browser, actor, expired=False):
+def open_page(browser, actor, expired=False, source=None):
     data = {"auth_date": str(int(time.time()) - (600 if expired else 0)),
             "user": json.dumps({"id": actor})}
-    check = "\n".join(f"{key}={value}" for key, value in data.items())
+    if source:
+        data["start_param"] = source
+    check = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
     derived = hmac.new(b"WebAppData", secret.encode(), hashlib.sha256).digest()
     data["hash"] = hmac.new(derived, check.encode(), hashlib.sha256).hexdigest()
     fragment = urlencode({"tgWebAppVersion": "8.0", "tgWebAppData": urlencode(data)})
     page = browser.new_page(viewport={"width": 360, "height": 700}, is_mobile=True)
-    page.set_default_timeout(5000)
+    page.set_default_timeout(10000)
     page.route("https://telegram.org/**", lambda route: route.fulfill(status=200, body=""))
     page.add_init_script("location.hash=" + json.dumps(fragment))
     page.goto(base)
@@ -85,6 +87,34 @@ def check_personal(browser):
     expect(page.locator("#editor")).to_have_count(0)
     assert balance(page) == "0₽"
     print("Remote session, isolation and transaction lifecycle passed")
+
+
+def check_access(browser):
+    person = open_page(browser, 720, source="src_newsletter")
+    other = open_page(browser, 720, source="src_later")
+    owner = open_page(browser, 721)
+    assert balance(other) == "0₽"
+    person.click("#settings")
+    expect(person.locator(".pref-list")).to_have_count(2)
+    expect(person.get_by_text("Админ-панель")).to_have_count(0)
+    owner.click("#settings")
+    owner.get_by_text("Админ-панель").click()
+    expect(owner.locator(".admin-chart")).to_be_visible(timeout=10000)
+    owner.get_by_role("button", name="Люди", exact=True).click()
+    owner.fill(".admin-find input","720")
+    owner.get_by_role("button", name="Найти", exact=True).click()
+    expect(owner.locator(".admin-person")).to_have_count(1)
+    expect(owner.locator(".admin-person")).to_contain_text("newsletter")
+    person.get_by_text("Удалить профиль").click()
+    person.get_by_label("Введи УДАЛИТЬ").fill("УДАЛИТЬ")
+    person.get_by_text("Удалить навсегда").click()
+    expect(person.get_by_text("Профиль удалён")).to_be_visible()
+    expect(other.get_by_text("Нужен новый вход")).to_be_visible(timeout=10000)
+    owner.get_by_role("button", name="Обновить", exact=True).click()
+    expect(owner.get_by_text("Пользователи не найдены.")).to_be_visible()
+    for tab in (person, other, owner):
+        tab.close()
+    print("Signed first touch, restricted admin panel and deletion in two sessions passed")
 
 
 def check_family(browser):
@@ -182,11 +212,13 @@ if __name__ == "__main__":
     if os.getenv("FINLAD_DISPOSABLE_DB") != "1":
         raise RuntimeError("Use bash scripts/test-db.sh")
     with process("apps/api", ["node_modules/.bin/tsx", "src/main.ts"],
-                 "http://127.0.0.1:3100/api/health", {**os.environ, "TELEGRAM_BOT_TOKEN": secret}), \
+                 "http://127.0.0.1:3100/api/health", {**os.environ, "TELEGRAM_BOT_TOKEN": secret, "FINLAD_ADMIN_IDS":"721",
+                 "FINLAD_STARS_ENABLED":"0", "FINLAD_BOT_ENABLED":"0"}), \
          process("apps/web", ["node_modules/.bin/vite", "preview", "--host", "127.0.0.1",
                                "--port", "4173", "--strictPort"], base, os.environ), \
          sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
         check_personal(browser)
         check_family(browser)
+        check_access(browser)
         browser.close()

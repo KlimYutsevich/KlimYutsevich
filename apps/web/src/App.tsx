@@ -333,7 +333,11 @@ export default function App({
   offer?: (group: Group) => Offer | undefined;
   familyMenu?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState("home");
+  const [tab, setTab] = useState(() =>
+    remote && new URLSearchParams(location.search).get("view") === "plan"
+      ? "plan"
+      : "home",
+  );
   const [group, setGroup] = useState<Group>("personal");
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));

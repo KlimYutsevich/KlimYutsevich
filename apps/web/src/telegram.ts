@@ -12,6 +12,7 @@ declare global {
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
         setBottomBarColor?: (color: string) => void;
+        openTelegramLink?: (url: string) => void;
         openInvoice?: (url: string, callback: (status: string) => void) => void;
         HapticFeedback?: {
           impactOccurred?: (type: "light") => void;

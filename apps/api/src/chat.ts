@@ -308,7 +308,7 @@ export async function chatReply(
     if (lower === "/stop") {
       await tx.person.update({
         where: { id: personId },
-        data: { remind: false, delivery: null },
+        data: { remind: false, remindFamily: false, delivery: null },
       });
       await clear(tx, personId);
       return reply("Напоминания выключены. Черновик удалён.");

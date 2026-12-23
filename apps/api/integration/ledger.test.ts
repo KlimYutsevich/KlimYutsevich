@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { connect } from "@finlad/database";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { sendReminders } from "../src/reminders";
 import { createServer } from "../src/server";
 
 const db = connect(process.env.DATABASE_URL ?? "");
@@ -234,11 +235,27 @@ test("Family invitation is single-use, private accounts stay separate and revoca
   };
   expect((await call("changes", member, request)).status).toBe(201);
   expect((await familySpace(owner)).entries[0].amount).toBe(-421);
+  const memberTelegramId = member === a ? 802 : 803;
+  await telegramText(memberTelegramId, "/start", 1);
+  const reminder = {
+    remind: true,
+    family: true,
+    zone: "Europe/Minsk",
+    hour: 10,
+    lead: 3,
+  };
+  expect((await call("reminders", member, reminder)).status).toBe(201);
   const memberId = shared.members.find((m: { self: boolean }) => m.self).id;
   expect(
     (await call("family", owner, { type: "remove", memberId, spaceId })).status,
   ).toBe(201);
   expect(await familySpace(member)).toBeUndefined();
+  expect(await (await call("profile", member)).json()).toMatchObject({
+    family: false,
+    remind: true,
+  });
+  expect((await call("reminders", member, reminder)).status).toBe(409);
+  await telegramText(memberTelegramId, "/stop", 2);
   expect((await call("changes", member, request)).status).toBe(404);
   expect((await join(member, code)).status).toBe(404);
   const expired = await invite();
@@ -888,8 +905,6 @@ test("Private chat drafts are scoped, confirmed once, expire and respect live re
   expect((await shared()).entries).toHaveLength(1);
 }, 40000);
 
-import { sendReminders } from "../src/reminders";
-import { vi } from "vitest";
 async function telegramText(id: number, text: string, message_id: number) {
   const result = await fetch(origin + "/api/telegram", {
     method: "POST",

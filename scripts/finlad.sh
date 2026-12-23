@@ -21,7 +21,7 @@ if [[ ! -f .env.local ]]; then
   (set -C; printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgresql://finlad:%s@127.0.0.1:55432/finlad\n' "$password" "$password" > .env.local)
 fi
 grep -Eq '^POSTGRES_PASSWORD=.+' .env.local || fail "Восстанови POSTGRES_PASSWORD в .env.local для существующей базы."
-if ! grep -Eq '^TELEGRAM_BOT_TOKEN=.+' .env.local && [[ -z ${TELEGRAM_BOT_TOKEN:-} ]]; then
+if [[ "$mode" != backup && "$mode" != verify-backup ]] && ! grep -Eq '^TELEGRAM_BOT_TOKEN=.+' .env.local && [[ -z ${TELEGRAM_BOT_TOKEN:-} ]]; then
   [[ "$mode" = start ]] || fail "Нужен токен бота в .env.local или окружении."
   read -rs -p "Токен бота из BotFather (ввод скрыт, сохранится в .env.local): " bot
   printf '\n'
@@ -32,6 +32,10 @@ if ! grep -Eq '^TELEGRAM_BOT_TOKEN=.+' .env.local && [[ -z ${TELEGRAM_BOT_TOKEN:
 fi
 config=.env.stars
 compose() {
+  if [[ "$mode" = backup || "$mode" = verify-backup ]]; then
+    docker compose --env-file .env.local -f compose.yaml "$@"
+    return
+  fi
   local files=(--env-file .env.local)
   if [[ -f "$config" ]]; then files+=(--env-file "$config"); fi
   docker compose "${files[@]}" -f compose.yaml -f compose.app.yaml "$@"

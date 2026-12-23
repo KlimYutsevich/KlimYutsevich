@@ -19,7 +19,7 @@ main { width: min(100%, 520px); margin: auto; padding: max(16px, calc(var(--top)
 li, .label, .primary { display: flex; align-items: center }
 
 strong { font-size: 23px; letter-spacing: -.9px }
-header small { color: #515f74; font-weight: 600; background: #e7ebf3; padding: 4px 8px; border-radius: 8px }
+header > small { color: #515f74; font-weight: 600; background: #e7ebf3; padding: 4px 8px; border-radius: 8px }
 #award, .close, #eye, i, #medal { display: grid; place-items: center }
 #award, .close { margin-left: auto; width: 42px; height: 42px; border-radius: 50%; background: white }
 #award { color: #57677e; position: relative }

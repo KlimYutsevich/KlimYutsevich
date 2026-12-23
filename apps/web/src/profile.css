@@ -1,0 +1,49 @@
+#settings { display: grid; place-items:center; flex:none; width:42px; height:42px; color:#57677e; background:white; border-radius:50% }
+header:has(#settings) #award { margin-left:0; flex:none }
+#settings-panel { max-width:100%; background:#f5f6fa; overscroll-behavior:contain; scrollbar-width:thin; padding-bottom:calc(18px + var(--safe)) }
+#settings-panel::backdrop { backdrop-filter:blur(4px) }
+#settings-panel .heading { gap:8px; position:sticky; top:-20px; padding:12px 0; margin:-12px 0 6px; background:#f5f6fa; z-index:2 }
+#settings-panel .heading h2 { overflow-wrap:anywhere; font-size:clamp(17px,5vw,21px) }
+#settings-panel .close { background:white; flex:none; color:#344762 }
+#settings-panel .close:first-child { margin:0 }
+#settings-panel p { margin:12px 0; line-height:1.47; font-size:14px; color:#526179; overflow-wrap:anywhere }
+#settings-panel [role=alert] { color:#b52e47 }
+#settings-panel [role=status] { color:var(--green) }
+#settings-panel a { text-decoration:none }
+#settings-panel input, #settings-panel select { background:white; font-size:16px; min-width:0 }
+#settings-panel .danger { background:#bf2542; box-shadow:none }
+#settings-panel .remove { font-size:14px }
+.pref-list, .pref-box, .invite-panel { padding:0 16px; margin-bottom:14px; border-radius:20px; background:white }
+.pref-list > * { width:100%; min-height:56px; display:flex; align-items:center; text-align:left; font-size:15px; font-weight:500; color:#18263f; gap:10px; padding:8px 0 }
+.pref-list > * + * { border-top:1px solid #edf0f7; border-radius:0 }
+.pref-list svg { width:20px; color:var(--blue); flex:none }
+.pref-list span { margin-left:auto; color:#5f6d85; font-size:13px }
+.pref-list svg:last-child { color:#8191ac; width:17px }
+.pref-box, .invite-panel { padding:14px 18px }
+.pref-toggle { display:flex; align-items:center; justify-content:space-between; gap:6px; background:white; border-radius:16px; padding:12px 14px; font-size:15px }
+#settings-panel .pref-toggle input { appearance:none; padding:0; width:48px; height:28px; border-radius:18px; background:#c9d1df; margin:0; flex:none; cursor:pointer }
+#settings-panel .pref-toggle input:checked { background:var(--blue) }
+.pref-toggle input:before { content:''; display:block; width:24px; height:24px; margin:2px; background:white; border-radius:50%; box-shadow:0 1px 5px #122a5b20 }
+.pref-toggle input:checked:before { transform:translateX(20px) }
+.pref-schedule { display:grid; grid-template-columns:104px minmax(0,1fr); gap:10px }
+.pref-schedule label { margin:0 }
+.invite-panel { padding:22px 18px; background:linear-gradient(125deg,#dceaff,#ebefff 65%,#e0e5ff); color:#102e71 }
+.invite-panel > svg { color:var(--blue) }
+.invite-panel strong { display:block; margin-top:10px; font-size:21px }
+.invite-totals { display:flex; justify-content:space-between; margin-top:22px; font-size:13px }
+.invite-totals b { display:block; font-size:20px; margin-bottom:3px; white-space:nowrap }
+.share-link > div, .admin-find { display:flex; align-items:center; gap:6px; margin:12px 0; padding:4px; background:white; border-radius:14px }
+#settings-panel .share-link input, #settings-panel .admin-find input { margin:0; padding:10px; color:#284068; background:transparent }
+.share-link button, .admin-find button { flex:none; display:grid; place-items:center; background:#e9f1ff; color:var(--blue); height:42px; width:42px }
+.share-link a { font-size:16px; font-weight:600 }
+@media (min-width:560px) {
+  #settings-panel { margin:auto; top:var(--top); border-radius:26px }
+}
+@media (max-width:380px) {
+  header:has(#settings) #family-menu { font-size:0; width:42px; height:42px; gap:0; justify-content:center; background:white; border-radius:50%; flex:none }
+  header:has(#settings) #family-menu svg { width:22px; height:22px }
+  header:has(#settings) { gap:6px }
+  .pref-list { padding:0 12px }
+  .pref-list > * { font-size:14px; gap:7px }
+  #settings-panel .heading { top:-16px }
+}

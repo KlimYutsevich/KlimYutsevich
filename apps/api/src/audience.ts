@@ -101,10 +101,13 @@ export async function setPreferences(
       id: personId,
       deletedAt: null,
       ...(p.remind ? { botStarted: true } : {}),
+      ...(p.remind && p.family
+        ? { memberships: { some: { kind: "family" as const } } }
+        : {}),
     },
     data: {
       remind: p.remind,
-      remindFamily: p.family,
+      remindFamily: p.remind && p.family,
       remindHour: p.hour,
       remindLead: p.lead,
       zone: p.zone,
