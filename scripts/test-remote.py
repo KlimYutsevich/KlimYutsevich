@@ -20,7 +20,9 @@ base = "http://127.0.0.1:4173"
 def process(directory, command, url, env):
     proc = subprocess.Popen(command, cwd=directory, env=env)
     try:
-        for _ in range(80):
+        # Starting the TS loader on a cold Docker host can take more than 8 s.
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
             if proc.poll() is not None:
                 raise RuntimeError("Server failed to start")
             try:
@@ -30,7 +32,7 @@ def process(directory, command, url, env):
             except OSError:
                 time.sleep(0.1)
         else:
-            raise TimeoutError("Server not ready")
+            raise TimeoutError(f"{directory} did not become ready in 45 s")
         assert proc.poll() is None
         yield
     finally:

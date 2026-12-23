@@ -9,8 +9,8 @@ docker info >/dev/null 2>&1 || fail "Запусти Docker Desktop и дожди
 docker compose version >/dev/null || fail "Нужен Docker Compose v2."
 mode=${1:-start}
 case "$mode" in
-  start|stop|status|logs|bot|stars|price|audit|refund|admin|backup|verify-backup) ;;
-  *) fail "Команды — start, stop, status, logs, bot, stars, admin <ID>, backup, verify-backup <файл>, price <число>, audit, refund <номер>." ;;
+  start|stop|status|logs|bot|stars|price|audit|refund|admin|backup|verify-backup|check) ;;
+  *) fail "Команды — start, stop, status, logs, check, bot, stars, admin <ID>, backup, verify-backup <файл>, price <число>, audit, refund <номер>." ;;
 esac
 if [[ "$mode" = price ]]; then
   [[ ${2:-} =~ ^([1-9][0-9]{0,3}|10000)$ ]] || fail "Цена должна быть целым числом от 1 до 10 000."
@@ -41,6 +41,10 @@ compose() {
   docker compose "${files[@]}" -f compose.yaml -f compose.app.yaml "$@"
 }
 case "$mode" in
+  check)
+    [[ -z ${2:-} || ${2:-} = --sales ]] || fail "Используй check или check --sales."
+    compose exec -T app node --input-type=module - "${2:-}" < scripts/check.mjs
+    exit ;;
   admin)
     ids=${2:-}
     [[ "$ids" = off || "$ids" =~ ^[1-9][0-9]{0,15}(,[1-9][0-9]{0,15})*$ ]] || fail "Укажи свой числовой Telegram ID из /id или off для отключения доступа."

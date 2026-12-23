@@ -21,7 +21,7 @@ FINLAD_DISPOSABLE_DB=1 python3 scripts/test-remote.py
 docker exec "$container" createdb -U finlad restored
 docker exec "$container" pg_dump -U finlad -Fc finlad | docker exec -i "$container" pg_restore -U finlad -d restored --exit-on-error
 compare_dump(){
-  docker exec "$container" pg_dump -U finlad --data-only --inserts --no-owner --exclude-table=public._prisma_migrations "$1" | grep '^INSERT INTO ' | LC_ALL=C sort | sha256sum
+  docker exec "$container" pg_dump -U finlad --inserts --no-owner --exclude-table=public._prisma_migrations "$1" | grep '^INSERT INTO ' | LC_ALL=C sort | sha256sum
 }
 source_hash=$(compare_dump finlad)
 restored_hash=$(compare_dump restored)
