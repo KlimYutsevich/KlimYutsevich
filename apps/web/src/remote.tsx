@@ -1,4 +1,4 @@
-import { accessSchema } from "./Plus";
+import { accessSchema, receiptList } from "./Plus";
 import { useEffect } from "react";
 import { io } from "socket.io-client";
 import { FamilyPanel, familySchema } from "./Family";
@@ -187,12 +187,16 @@ export function Remote({ api }: { api: Api }) {
       await refetch();
     }
   }
-  async function buy(price: number) {
+  async function buy(price: number, terms: string) {
     const app = window.Telegram?.WebApp;
     if (!app?.openInvoice) throw new Error("Telegram is required");
     let invoice;
     try {
-      invoice = await api.request("billing/invoice", { price });
+      invoice = await api.request("billing/invoice", {
+        price,
+        terms,
+        consent: true,
+      });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         await refetch();
@@ -207,9 +211,18 @@ export function Remote({ api }: { api: Api }) {
           .regex(/^https:\/\/t\.me\/(\$|invoice\/)[A-Za-z0-9_-]+$/),
       })
       .parse(invoice);
-    const status = await new Promise<string>((resolve) =>
-      app.openInvoice!(url, resolve),
-    );
+    const status = await new Promise<string>((resolve, reject) => {
+      const timer = window.setTimeout(() => resolve("pending"), 120000);
+      try {
+        app.openInvoice!(url, (value) => {
+          window.clearTimeout(timer);
+          resolve(value);
+        });
+      } catch (e) {
+        window.clearTimeout(timer);
+        reject(e);
+      }
+    });
     await refetch();
     return status;
   }
@@ -284,7 +297,24 @@ export function Remote({ api }: { api: Api }) {
         offer={(group) => {
           const space = spaces.find((item) => item.kind === group);
           return space?.access
-            ? { ...space.access, owner: space.role === "owner", buy }
+            ? {
+                ...space.access,
+                owner: space.role === "owner",
+                buy,
+                refresh: async () => {
+                  await refetch({ throwOnError: true });
+                },
+                history: async () =>
+                  receiptList.parse(await api.request("billing/receipts"))
+                    .items,
+                renew: async (subscription, cancel) => {
+                  await api.request("billing/renewal", {
+                    subscription,
+                    cancel,
+                  });
+                  await refetch({ throwOnError: true });
+                },
+              }
             : undefined;
         }}
         familyMenu={<FamilyPanel family={family} send={send} />}

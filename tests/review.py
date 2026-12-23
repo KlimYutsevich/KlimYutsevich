@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     page.goto(base)
     page.click("[data-tab=analytics]")
     page.click("[data-period=month]")
-    expect(page.locator(".review-teaser")).to_contain_text("Скоро")
+    expect(page.locator(".review-teaser")).to_contain_text("В разработке")
     expect(page.locator("#month-review")).to_have_count(0)
     wallet="00000000-0000-4000-8000-000000000001"
     space={"id":"00000000-0000-4000-8000-000000000002","kind":"personal","role":"owner","revision":1,

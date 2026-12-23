@@ -149,6 +149,8 @@ model PlanItem {
 }
 
 model StarOrder {
+  termsUrl String?
+  canceled Boolean @default(false)
   id String @id @default(uuid()) @db.Uuid
   personId String @db.Uuid
   person Person @relation(fields:[personId],references:[id])
@@ -161,6 +163,10 @@ model StarOrder {
 }
 
 model StarCharge {
+  reference String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  first Boolean @default(false)
+  receivedAt DateTime @default(now()) @db.Timestamptz
+  @@index([receivedAt])
   id String @id
   orderId String @db.Uuid
   order StarOrder @relation(fields:[orderId],references:[id])

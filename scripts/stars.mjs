@@ -23,7 +23,7 @@ export async function registerStars(env, request = fetch) {
   });
   async function telegram(method, body = {}) {
     const response = await request(
-      "https://api.telegram.org/bot" + token + "/" + method,
+      "https://api.telegram.org/bot" + token + (env.FINLAD_TELEGRAM_TEST==="1"?"/test/":"/") + method,
       {
         ...options(),
         method: "POST",

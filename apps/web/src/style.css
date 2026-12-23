@@ -270,3 +270,22 @@ label.currency-confirm {
 .review-teaser svg { color: #7956cf }
 .review-teaser small { margin-left:auto; background:#f0ecff; color:#6346a2; border-radius:7px; padding:4px 8px }
 #month-review button { height: auto; min-height: 44px }
+
+#plus-panel { background: linear-gradient(120deg,#ecf2ff,#f3efff); color:#43536c; padding:0 16px; overflow-wrap:anywhere }
+#plus-panel summary { list-style:none; display:flex; align-items:center; gap:11px; color:#15284b; font-size:17px }
+#plus-panel summary::-webkit-details-marker { display:none }
+.plus-star { display:grid; place-items:center; color:white; background:linear-gradient(145deg,#3478fe,#7855dd); width:36px; height:36px; border-radius:12px }
+#plus-panel summary small { display:block; font-size:13px; font-weight:500; color:#545f86 }
+#plus-panel summary > svg { margin-left:auto }
+#plus-panel[open] summary > svg { transform:rotate(180deg) }
+.plus-consent { display:flex; align-items:flex-start; gap:10px; font-size:13px; line-height:1.55; cursor:pointer }
+.plus-consent input { flex:0 0 20px; width:20px; height:20px; margin:2px 0; accent-color:var(--blue) }
+.billing-links, .plus-ok { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap }
+.billing-links { padding:8px 0; font-size:13px }
+.billing-links a, .billing-links button { display:flex; align-items:center; min-height:36px; font-size:13px; text-decoration:none }
+.plus-ok { color:#076348; font-weight:600 }
+.renew-choice,.receipts { background:white; padding:12px; border-radius:16px }
+.renew-choice button { margin-right:12px; min-height:40px }
+.receipts { margin-bottom:12px }
+.receipts > div { padding:12px 0; border-top:1px solid #e8ebf3 }
+.receipts small { font-size:12px; display:block; margin-top:5px; user-select:all }

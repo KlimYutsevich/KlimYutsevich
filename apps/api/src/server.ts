@@ -1,7 +1,13 @@
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { type Assistant, suggest } from "./suggest";
 import "reflect-metadata";
-import { invoice, telegramUpdate, type Stars } from "./stars";
+import {
+  receipts,
+  changeRenewal,
+  invoice,
+  telegramUpdate,
+  type Stars,
+} from "./stars";
 import { family } from "./family";
 import { liveUpdates } from "./live";
 import {
@@ -57,6 +63,13 @@ export async function createServer(
 ) {
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
   const { io, notify } = liveUpdates(db);
+  async function billingChanged(personId: string) {
+    io.to(personId).emit("refresh");
+    const family = await db.membership.findFirst({
+      where: { personId, kind: "family", role: "owner" },
+    });
+    if (family) await notify(family.spaceId);
+  }
   @Controller("api")
   class ControllerV1 {
     @Get("health")
@@ -129,13 +142,29 @@ export async function createServer(
         stars,
       );
     }
+    @Get("billing/receipts")
+    @Header("Cache-Control", "no-store")
+    async payments(@Headers("authorization") header: string) {
+      return receipts(db, (await authenticate(db, header)).personId);
+    }
+    @Post("billing/renewal")
+    @Header("Cache-Control", "no-store")
+    async renewal(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      const session = await authenticate(db, header);
+      const result = await changeRenewal(db, session.personId, body, stars);
+      await billingChanged(session.personId);
+      return result;
+    }
     @Post("telegram")
     @HttpCode(200)
     async update(
       @Headers("x-telegram-bot-api-secret-token") secret: string | undefined,
       @Body() body: unknown,
     ) {
-      return telegramUpdate(db, secret, body, stars);
+      return telegramUpdate(db, secret, body, stars, billingChanged);
     }
 
     @Post("changes")

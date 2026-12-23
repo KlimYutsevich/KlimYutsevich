@@ -21,6 +21,7 @@ with sync_playwright() as pw:
     page.route("**/api/book",lambda r:r.fulfill(json={"spaces":[space],"ai":True}))
     prices=[]
     def invoice(route):
+        assert route.request.post_data_json["consent"] is True and route.request.post_data_json["terms"]==access["terms"]
         prices.append(route.request.post_data_json["price"])
         if len(prices)==1:
             access["price"]=99
@@ -34,19 +35,36 @@ with sync_playwright() as pw:
     expect(page.locator("#buy-plus")).to_be_visible()
     expect(page.locator("#plan-editor")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator("#buy-plus")).to_be_disabled()
+    page.check("#accept-plus")
     page.click("#buy-plus")
     expect(page.locator("#buy-plus")).to_contain_text("99")
     assert not page.evaluate("window.testLink")
+    expect(page.locator("#buy-plus")).to_be_disabled()
+    page.check("#accept-plus")
     page.click("#buy-plus")
     expect(page.locator("#plus-panel [role=status]")).to_contain_text("Ожидаем")
     assert prices==[50,99]
     assert page.evaluate("window.testLink")=="https://t.me/$test_invoice"
     # The JS callback alone cannot activate extra plans.
     expect(page.locator("#plus-panel summary")).to_contain_text("1 из 1")
-    access.update(plus=True, until="2030-01-01T10:00:00.000Z")
+    def renewal(route):
+        assert route.request.post_data_json=={"subscription":space["id"],"cancel":True}
+        access["canceled"]=True
+        route.fulfill(json={"canceled":True})
+    page.route("**/api/billing/renewal",renewal)
+    page.route("**/api/billing/receipts",lambda r:r.fulfill(json={"items":[{"reference":space["id"],"price":99,"refunded":False,"expires":None,"receivedAt":"2026-01-01T10:00:00.000Z"}]}))
+    access.update(plus=True, subscription=space["id"], until="2030-01-01T10:00:00.000Z")
     page.reload()
     page.click("#open-plan")
     expect(page.locator("#plus-panel summary")).to_contain_text("активен")
+    page.click("#plus-panel summary")
+    page.click("#renew")
+    page.click(".renew-choice .text-button")
+    expect(page.locator("#renew")).to_contain_text("Возобновить")
+    page.click("#receipts")
+    expect(page.locator(".receipts")).to_contain_text("Оплачено")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.click("#new-plan")
     expect(page.locator("#plan-editor")).to_be_visible()
     page.click("#plan-editor .close")

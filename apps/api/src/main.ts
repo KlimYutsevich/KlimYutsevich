@@ -1,4 +1,3 @@
-import { assistantFromEnv } from "./suggest";
 import { connect } from "@finlad/database";
 import { starsFromEnv } from "./stars";
 import { createServer } from "./server";
@@ -9,7 +8,7 @@ const app = await createServer(
   db,
   token,
   starsFromEnv(token),
-  assistantFromEnv(),
+  // This release must never initialize an external AI provider.
 );
 const dist = process.env.FINLAD_WEB_DIST;
 if (dist) app.useStaticAssets(dist, { dotfiles: "deny", index: "index.html" });

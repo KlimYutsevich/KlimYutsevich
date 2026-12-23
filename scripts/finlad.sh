@@ -9,8 +9,8 @@ docker info >/dev/null 2>&1 || fail "Запусти Docker Desktop и дожди
 docker compose version >/dev/null || fail "Нужен Docker Compose v2."
 mode=${1:-start}
 case "$mode" in
-  start|stop|status|logs|stars|price) ;;
-  *) fail "Команды — start, stop, status, logs, stars, price <число>." ;;
+  start|stop|status|logs|stars|price|audit|refund) ;;
+  *) fail "Команды — start, stop, status, logs, stars, price <число>, audit, refund <номер>." ;;
 esac
 if [[ "$mode" = price ]]; then
   [[ ${2:-} =~ ^([1-9][0-9]{0,3}|10000)$ ]] || fail "Цена должна быть целым числом от 1 до 10 000."
@@ -37,6 +37,7 @@ compose() {
   docker compose "${files[@]}" -f compose.yaml -f compose.app.yaml "$@"
 }
 case "$mode" in
+  audit|refund) compose exec -T -w /app/apps/api app node --import tsx src/operator.ts "$@"; exit ;;
   stop) compose stop; exit ;;
   status) compose ps; exit ;;
   logs) compose logs --tail 60 app; exit ;;

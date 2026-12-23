@@ -27,7 +27,7 @@ export function MonthReview({
     return (
       <div className="review-teaser" aria-disabled="true">
         <Sparkles size={17} />
-        Разбор месяца с ИИ <small>Скоро</small>
+        ИИ <small>В разработке</small>
       </div>
     );
   if (!largest) return null;

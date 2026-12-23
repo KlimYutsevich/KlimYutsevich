@@ -1,3 +1,4 @@
+import { botClient, type BotCall } from "./bot";
 import {
   BadRequestException,
   ConflictException,
@@ -17,6 +18,9 @@ const settings = z.object({
 });
 type Options = z.infer<typeof settings>;
 export type Stars = Options & {
+  bot?: BotCall;
+  base?: string;
+  test?: boolean;
   invoice: (params: Record<string, unknown>) => Promise<unknown>;
 };
 
@@ -31,29 +35,26 @@ export function starsFromEnv(token: string): Stars | undefined {
   });
   if (!config.success)
     throw new Error("Missing or invalid Stars configuration");
+  const test = process.env.FINLAD_TELEGRAM_TEST === "1";
+  const bot = botClient(token, test);
+  const base = process.env.FINLAD_PUBLIC_URL?.replace(/\/$/, "") || undefined;
+  if (base && !/^https:\/\/[a-zA-Z0-9.-]+$/.test(base))
+    throw Error("Invalid FINLAD_PUBLIC_URL");
   return {
     ...config.data,
-    async invoice(params) {
-      try {
-        const response = await fetch(
-          "https://api.telegram.org/bot" + token + "/createInvoiceLink",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(params),
-            signal: AbortSignal.timeout(6000),
-            redirect: "error",
-          },
-        );
-        if (!response.ok) throw new Error();
-        const result = z
-          .object({ ok: z.literal(true), result: z.string() })
-          .parse(await response.json());
-        return result.result;
-      } catch {
-        throw new ServiceUnavailableException();
-      }
-    },
+    bot,
+    base,
+    test,
+    invoice: (params) => bot("createInvoiceLink", params),
+  };
+}
+
+const pendingWindow = 15 * 60 * 1000;
+function pending(personId: string) {
+  return {
+    personId,
+    accepted: { gt: new Date(Date.now() - pendingWindow) },
+    charges: { none: {} },
   };
 }
 
@@ -65,7 +66,11 @@ async function active(tx: Transaction, personId: string) {
       expires: { gt: new Date() },
     },
     orderBy: { expires: "desc" },
-    select: { expires: true, order: { select: { price: true } } },
+    select: {
+      expires: true,
+      orderId: true,
+      order: { select: { price: true, canceled: true } },
+    },
   });
 }
 
@@ -80,8 +85,21 @@ export async function planAccess(
     select: { personId: true },
   });
   const charge = await active(tx, owner.personId);
+  const self = viewerId === owner.personId;
+  const waiting =
+    self && !charge
+      ? await tx.starOrder.findFirst({
+          where: pending(viewerId),
+          select: { accepted: true },
+        })
+      : null;
   return {
     plus: !!charge,
+    test: !!stars.test,
+    pending: !!waiting,
+    ...(self && charge
+      ? { subscription: charge.orderId, canceled: charge.order.canceled }
+      : {}),
     until: viewerId === owner.personId ? (charge?.expires ?? null) : null,
     price:
       viewerId === owner.personId && charge ? charge.order.price : stars.price,
@@ -98,23 +116,39 @@ export async function invoice(
   stars?: Stars,
 ) {
   if (!stars) throw new NotFoundException();
-  const { price } = z
-    .object({ price: z.int().positive() })
+  const { price, terms } = z
+    .object({
+      price: z.int().positive(),
+      terms: z.string(),
+      consent: z.literal(true),
+    })
     .strict()
     .parse(body);
   // A stale offer must never open a differently priced Telegram invoice.
-  if (price !== stars.price) throw new ConflictException();
+  if (price !== stars.price || terms !== stars.terms)
+    throw new ConflictException();
   const order = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Person" WHERE id=${personId}::uuid FOR UPDATE`;
-    if (await active(tx, personId)) throw new ConflictException();
+    if (
+      (await active(tx, personId)) ||
+      (await tx.starOrder.findFirst({ where: pending(personId) }))
+    )
+      throw new ConflictException();
     const recent = await tx.starOrder.findFirst({
       where: { personId, created: { gt: new Date(Date.now() - 60000) } },
       orderBy: { created: "desc" },
     });
-    if (recent && !recent.checkout && recent.price === stars.price)
+    if (
+      recent &&
+      !recent.checkout &&
+      recent.price === stars.price &&
+      recent.termsUrl === stars.terms
+    )
       return recent;
-    if (recent) throw new ConflictException();
-    return tx.starOrder.create({ data: { personId, price: stars.price } });
+    if (recent?.checkout) throw new ConflictException();
+    return tx.starOrder.create({
+      data: { personId, price: stars.price, termsUrl: stars.terms },
+    });
   });
   const result = await stars.invoice({
     title: "FinLad Plus",
@@ -149,6 +183,7 @@ const receipt = payment.extend({
 const success = receipt.extend({
   subscription_expiration_date: z.int().positive().max(253402300799),
   is_recurring: z.literal(true),
+  is_first_recurring: z.boolean().optional(),
 });
 const message = z.object({
   chat: z.object({ id: z.int() }),
@@ -176,18 +211,14 @@ async function checkout(
       order.personId !== buyer.id ||
       order.price !== data.total_amount ||
       order.price !== stars.price ||
-      Date.now() - order.created.getTime() > 15 * 60000
+      order.termsUrl !== stars.terms ||
+      Date.now() - order.created.getTime() > pendingWindow
     )
       return false;
     if (order.checkout) return order.checkout === data.id;
     if (await active(tx, buyer.id)) return false;
-    const pending = await tx.starOrder.findFirst({
-      where: {
-        personId: buyer.id,
-        accepted: { gt: new Date(Date.now() - 15 * 60000) },
-      },
-    });
-    if (pending) return false;
+    if (await tx.starOrder.findFirst({ where: pending(buyer.id) }))
+      return false;
     await tx.starOrder.update({
       where: { id: order.id },
       data: { checkout: data.id, accepted: new Date() },
@@ -203,6 +234,7 @@ export async function telegramUpdate(
   secret: string | undefined,
   body: unknown,
   stars?: Stars,
+  notify?: (id: string) => Promise<void>,
 ) {
   if (!stars) throw new NotFoundException();
   if (secret !== stars.secret) throw new ForbiddenException();
@@ -230,17 +262,46 @@ export async function telegramUpdate(
   if (!update.message) return { ok: true };
   const m = message.parse(update.message);
   if (m.chat.id <= 0) return { ok: true };
-  if (m.text === "/paysupport" || m.text === "/terms")
+  const command = m.text?.split(/[@\s]/)[0] ?? "";
+  if (
+    [
+      "/start",
+      "/help",
+      "/support",
+      "/paysupport",
+      "/terms",
+      "/privacy",
+    ].includes(command)
+  )
     return {
       method: "sendMessage",
       chat_id: m.chat.id,
-      text: "Поддержка платежей @" + stars.support + "\nУсловия " + stars.terms,
+      text:
+        (command === "/start"
+          ? "FinLad · Личный и семейный бюджет\nЗаписывай расходы, планируй платежи и смотри, сколько осталось на день.\n\n"
+          : "") +
+        "FinLad Plus · " +
+        stars.price +
+        " ⭐ за 30 дней с автопродлением. Отмена в разделе «План» или в Telegram.\nПоддержка платежей @" +
+        stars.support +
+        "\nУсловия " +
+        stars.terms +
+        (stars.base ? "\nКонфиденциальность " + stars.base + "/privacy" : ""),
+      ...(stars.base
+        ? {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: "Открыть FinLad", web_app: { url: stars.base } }],
+              ],
+            },
+          }
+        : {}),
     };
   const paid = m.successful_payment;
   const event = paid ?? m.refunded_payment;
   if (!event) return { ok: true };
   if (paid && m.refunded_payment) throw new BadRequestException();
-  await db.$transaction(async (tx) => {
+  const buyerId = await db.$transaction(async (tx) => {
     const order = await tx.starOrder.findUnique({
       where: { id: event.invoice_payload },
       include: { person: true },
@@ -260,10 +321,81 @@ export async function telegramUpdate(
           ? new Date(paid.subscription_expiration_date * 1000)
           : null,
         refunded: !paid,
+        first: !!paid?.is_first_recurring,
       },
       update: paid ? {} : { refunded: true },
     });
     if (row.orderId !== order.id) throw new ConflictException();
+    if (
+      paid &&
+      row.expires &&
+      row.expires.getTime() !== paid.subscription_expiration_date * 1000
+    )
+      throw new ConflictException();
+    return order.personId;
   });
+  await notify?.(buyerId);
   return { ok: true };
+}
+
+export async function receipts(db: Database, personId: string) {
+  const rows = await db.starCharge.findMany({
+    where: { order: { personId } },
+    orderBy: [{ receivedAt: "desc" }, { reference: "desc" }],
+    take: 20,
+    select: {
+      reference: true,
+      expires: true,
+      receivedAt: true,
+      refunded: true,
+      order: { select: { price: true } },
+    },
+  });
+  return {
+    items: rows.map(({ order, ...row }) => ({ ...row, price: order.price })),
+  };
+}
+
+export async function changeRenewal(
+  db: Database,
+  personId: string,
+  body: unknown,
+  stars?: Stars,
+) {
+  const bot = stars?.bot;
+  if (!bot) throw new NotFoundException();
+  const { subscription, cancel } = z
+    .object({ subscription: z.uuid(), cancel: z.boolean() })
+    .strict()
+    .parse(body);
+  return db.$transaction(
+    async (tx) => {
+      // Serialise competing requests. Telegram, not the UI, confirms the change.
+      await tx.$queryRaw`SELECT id FROM "Person" WHERE id=${personId}::uuid FOR UPDATE`;
+      const current = await active(tx, personId);
+      if (!current || current.orderId !== subscription)
+        throw new NotFoundException();
+      if (current.order.canceled === cancel) return { canceled: cancel };
+      const first = await tx.starCharge.findFirstOrThrow({
+        where: { orderId: subscription, expires: { not: null } },
+        orderBy: [{ first: "desc" }, { expires: "asc" }],
+        select: {
+          id: true,
+          order: { select: { person: { select: { telegramId: true } } } },
+        },
+      });
+      const done = await bot("editUserStarSubscription", {
+        user_id: Number(first.order.person.telegramId),
+        telegram_payment_charge_id: first.id,
+        is_canceled: cancel,
+      });
+      if (done !== true) throw new ServiceUnavailableException();
+      await tx.starOrder.update({
+        where: { id: subscription },
+        data: { canceled: cancel },
+      });
+      return { canceled: cancel };
+    },
+    { timeout: 10000 },
+  );
 }

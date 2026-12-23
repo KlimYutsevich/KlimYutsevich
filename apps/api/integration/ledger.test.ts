@@ -8,7 +8,13 @@ const key = randomBytes(32).toString("hex");
 let app: Awaited<ReturnType<typeof createServer>>;
 let origin: string;
 const invoices: Record<string, unknown>[] = [];
+const commands: { method: string; params: Record<string, unknown> }[] = [];
+let allowRenewal = true;
 const stars = {
+  async bot(method: string, params: Record<string, unknown>) {
+    commands.push({ method, params });
+    return allowRenewal;
+  },
   free: 1,
   price: 50,
   secret: randomBytes(32).toString("hex"),
@@ -414,11 +420,37 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
   expect((await create(0)).status).toBe(201);
   expect((await create(1)).status).toBe(403);
   expect((await call("billing/invoice", undefined, {})).status).toBe(401);
-  expect((await call("billing/invoice", token, { price: 1 })).status).toBe(409);
-  expect(invoices).toHaveLength(0);
+  expect(
+    (
+      await call("billing/invoice", token, {
+        price: 1,
+        terms: stars.terms,
+        consent: true,
+      })
+    ).status,
+  ).toBe(409);
   expect((await call("billing/invoice", token, { price: 50 })).status).toBe(
-    201,
+    400,
   );
+  expect(
+    (
+      await call("billing/invoice", token, {
+        price: 50,
+        terms: "https://other.example/",
+        consent: true,
+      })
+    ).status,
+  ).toBe(409);
+  expect(invoices).toHaveLength(0);
+  expect(
+    (
+      await call("billing/invoice", token, {
+        price: 50,
+        terms: stars.terms,
+        consent: true,
+      })
+    ).status,
+  ).toBe(201);
   expect(invoices[0]).toMatchObject({
     currency: "XTR",
     prices: [{ amount: 50 }],
@@ -450,6 +482,7 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
     await (await post({ pre_checkout_query: checkout })).json(),
   ).toMatchObject({ ok: true, method: "answerPreCheckoutQuery" });
   expect(await active()).toBe(false);
+  expect((await personal(token)).access.pending).toBe(true);
   const now = Math.floor(Date.now() / 1000);
   const receipt = {
     ...data,
@@ -470,9 +503,15 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
   expect((await notify(receipt)).status).toBe(200);
   expect((await notify(receipt)).status).toBe(200);
   expect(await active()).toBe(true);
-  expect((await call("billing/invoice", token, { price: 50 })).status).toBe(
-    409,
-  );
+  expect(
+    (
+      await call("billing/invoice", token, {
+        price: 50,
+        terms: stars.terms,
+        consent: true,
+      })
+    ).status,
+  ).toBe(409);
   stars.price = 99;
   try {
     expect((await personal(token)).access.price).toBe(50);
@@ -509,6 +548,38 @@ test("Only a confirmed Stars receipt grants Plus. Renewals, replay, refunds and 
     subscription_expiration_date: now + 5184000,
   };
   expect((await notify(second)).status).toBe(200);
+  const renew = { subscription: data.invoice_payload, cancel: true };
+  const stranger = await start(11998);
+  expect((await call("billing/renewal", stranger, renew)).status).toBe(404);
+  expect(
+    (await (await call("billing/receipts", stranger)).json()).items,
+  ).toHaveLength(0);
+  const history = await (await call("billing/receipts", token)).json();
+  expect(history.items).toHaveLength(2);
+  expect(JSON.stringify(history)).not.toContain(chargeId);
+  allowRenewal = false;
+  expect((await call("billing/renewal", token, renew)).status).toBe(503);
+  expect((await personal(token)).access.canceled).toBe(false);
+  allowRenewal = true;
+  expect((await call("billing/renewal", token, renew)).status).toBe(201);
+  expect((await call("billing/renewal", token, renew)).status).toBe(201);
+  expect(commands).toHaveLength(2);
+  expect(commands.at(-1)).toEqual({
+    method: "editUserStarSubscription",
+    params: {
+      user_id: id,
+      telegram_payment_charge_id: chargeId,
+      is_canceled: true,
+    },
+  });
+  expect((await personal(token)).access).toMatchObject({
+    plus: true,
+    canceled: true,
+  });
+  expect(
+    (await call("billing/renewal", token, { ...renew, cancel: false })).status,
+  ).toBe(201);
+  expect((await personal(token)).access.canceled).toBe(false);
   expect((await notify(receipt, true)).status).toBe(200);
   expect(await active()).toBe(true);
   expect((await notify(second, true)).status).toBe(200);
@@ -638,4 +709,67 @@ test("Only approved icons and tints survive database reads, reset removes both",
   const clean = await personal(token);
   expect(clean.accounts[0].appearance).toBeUndefined();
   expect(clean.entries[0].appearance).toBeUndefined();
+});
+
+import { reconcile, refund } from "../src/billingAdmin";
+test("Operator preview never charges, audit is read only and a refund is idempotent", async () => {
+  const token = await start(8091);
+  const user = await db.person.findUniqueOrThrow({
+    where: { telegramId: "8091" },
+  });
+  const order = await db.starOrder.create({
+    data: { personId: user.id, price: 50, checkout: randomUUID() },
+  });
+  const charge = await db.starCharge.create({
+    data: {
+      orderId: order.id,
+      id: randomUUID(),
+      expires: new Date(Date.now() + 3600000),
+    },
+  });
+  let calls = 0;
+  const bot = async (method: string, body: Record<string, unknown>) => {
+    expect(method).toBe("refundStarPayment");
+    expect(body).toEqual({
+      user_id: 8091,
+      telegram_payment_charge_id: charge.id,
+    });
+    calls++;
+    return true;
+  };
+  expect((await refund(db, bot, charge.reference, false)).status).toBe(
+    "preview",
+  );
+  expect(calls).toBe(0);
+  const who = { type: "user", user: { id: 8091 }, invoice_payload: order.id };
+  const item = {
+    id: charge.id,
+    date: Math.floor(Date.now() / 1000),
+    amount: 50,
+  };
+  const feed = async () => ({
+    transactions: [
+      { ...item, source: who },
+      { ...item, receiver: who, amount: -50 },
+    ],
+  });
+  const audit = async () =>
+    (await reconcile(db, feed)).issues.filter(
+      (i) => i.reference === charge.reference,
+    );
+  expect(await audit()).toEqual([
+    { kind: "refund_missing_locally", reference: charge.reference },
+  ]);
+  expect((await personal(token)).access.plus).toBe(true);
+  await expect(
+    refund(db, async () => false, charge.reference, true),
+  ).rejects.toThrow();
+  expect((await personal(token)).access.plus).toBe(true);
+  await Promise.all([
+    refund(db, bot, charge.reference, true),
+    refund(db, bot, charge.reference, true),
+  ]);
+  expect(calls).toBe(1);
+  expect((await personal(token)).access.plus).toBe(false);
+  expect(await audit()).toEqual([]);
 });
