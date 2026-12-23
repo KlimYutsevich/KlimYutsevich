@@ -10,6 +10,12 @@ export default defineConfig(({ mode }) => ({
           rolldownOptions: { output: { codeSplitting: false } },
         }
       : undefined,
-  server: { proxy: { "/api": { target: "http://127.0.0.1:3100", ws: true } } },
+  server: {
+    proxy: {
+      "/terms": "http://127.0.0.1:3100",
+      "/privacy": "http://127.0.0.1:3100",
+      "/api": { target: "http://127.0.0.1:3100", ws: true },
+    },
+  },
   plugins: [react(), tailwindcss()],
 }));

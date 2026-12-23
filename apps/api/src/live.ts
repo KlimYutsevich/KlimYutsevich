@@ -1,10 +1,15 @@
+import type { IncomingMessage } from "node:http";
 import { Server } from "socket.io";
 import type { Database } from "@finlad/database";
 import { authenticate } from "./auth";
 
-export function liveUpdates(db: Database) {
+export function liveUpdates(
+  db: Database,
+  allowed: (req: IncomingMessage) => boolean,
+) {
   const io = new Server({
     path: "/api/live",
+    allowRequest: (req, done) => done(null, allowed(req)),
     transports: ["websocket"],
     maxHttpBufferSize: 4096,
   });

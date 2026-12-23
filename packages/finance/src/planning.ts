@@ -90,7 +90,10 @@ export function checkReservation(
     throw new RangeError();
 }
 
-export function readPlans(raw: unknown, accounts: Account[]) {
+export function readPlans(
+  raw: unknown,
+  accounts: Pick<Account, "id" | "group">[],
+) {
   const plans = z.array(planSchema).parse(raw);
   const seen = new Set<string>();
   for (const p of plans) {

@@ -1,3 +1,4 @@
+import { bonusCount, maxBonus } from "./audience";
 import { botClient, type BotCall } from "./bot";
 import {
   BadRequestException,
@@ -103,7 +104,7 @@ export async function planAccess(
     until: viewerId === owner.personId ? (charge?.expires ?? null) : null,
     price:
       viewerId === owner.personId && charge ? charge.order.price : stars.price,
-    free: stars.free,
+    free: stars.free + Math.min(maxBonus, await bonusCount(tx, owner.personId)),
     terms: stars.terms,
     support: stars.support,
   };

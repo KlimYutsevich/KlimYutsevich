@@ -20,6 +20,26 @@ enum Role {
 }
 
 model Person {
+  registered DateTime? @db.Timestamptz
+  lastActive DateTime? @db.Timestamptz
+  deletedAt DateTime? @db.Timestamptz
+  source String @default("legacy") @db.VarChar(64)
+  channel String @default("unknown")
+  inviteCode String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referrerId String? @db.Uuid
+  referrer Person? @relation("invites",fields:[referrerId],references:[id],onDelete:SetNull)
+  invited Person[] @relation("invites")
+  botStarted Boolean @default(false)
+  remind Boolean @default(false)
+  remindFamily Boolean @default(false)
+  remindHour Int @default(9)
+  remindLead Int @default(1)
+  zone String @default("UTC")
+  lastDigest String?
+  delivery String?
+  @@index([referrerId])
+  @@index([registered])
+  @@index([remind,id])
   id String @id @default(uuid()) @db.Uuid
   telegramId String @unique
   orders StarOrder[]

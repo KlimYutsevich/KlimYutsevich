@@ -20,6 +20,7 @@ const stars = {
   secret: randomBytes(32).toString("hex"),
   terms: "https://example.org/terms",
   support: "test_support",
+  base: "https://example.org",
   async invoice(params: Record<string, unknown>) {
     invoices.push(params);
     return "https://t.me/$test_invoice";
@@ -54,11 +55,15 @@ function call(endpoint: string, token?: string, data?: unknown) {
   });
 }
 
-async function start(id: number) {
+async function start(id: number, parameter?: string) {
   const fields = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
     user: JSON.stringify({ id }),
   });
+  if (parameter) {
+    fields.set("start_param", parameter);
+    fields.sort();
+  }
   const secret = createHmac("sha256", "WebAppData").update(key).digest();
   const check = Array.from(fields, ([k, v]) => k + "=" + v).join("\n");
   fields.append(
@@ -882,3 +887,239 @@ test("Private chat drafts are scoped, confirmed once, expire and respect live re
   ).toContain("Доступ");
   expect((await shared()).entries).toHaveLength(1);
 }, 40000);
+
+import { sendReminders } from "../src/reminders";
+import { vi } from "vitest";
+async function telegramText(id: number, text: string, message_id: number) {
+  const result = await fetch(origin + "/api/telegram", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-telegram-bot-api-secret-token": stars.secret,
+    },
+    body: JSON.stringify({
+      message: {
+        message_id,
+        date: Math.floor(Date.now() / 1000),
+        from: { id, is_bot: false },
+        chat: { id, type: "private" },
+        text,
+      },
+    }),
+  });
+  return result.json();
+}
+
+test("First signed campaign and chat referral persist, a paid friend counts once and admin data is private", async () => {
+  vi.stubEnv("FINLAD_ADMIN_IDS", "8351");
+  vi.stubEnv("FINLAD_BOT_USERNAME", "finlad_bot");
+  try {
+    const admin = await start(8351),
+      inviter = await start(8352, "src_video_a");
+    await start(8352, "src_video_b");
+    expect((await call("admin/overview", inviter, { days: 7 })).status).toBe(
+      403,
+    );
+    const profile = await (await call("profile", inviter)).json();
+    expect(profile.link).toMatch(/^https:\/\/t.me\/finlad_bot\?start=ref_/);
+    const code = new URL(profile.link).searchParams.get("start")!;
+    await telegramText(8353, "/start " + code, 12);
+    const friend = await start(8353, "src_ad");
+    await start(8352, code);
+    expect((await (await call("profile", inviter)).json()).invites).toBe(1);
+    expect((await (await call("profile", friend)).json()).admin).toBe(false);
+    const user = await db.person.findUniqueOrThrow({
+      where: { telegramId: "8353" },
+    });
+    const order = await db.starOrder.create({
+      data: { personId: user.id, price: 50, checkout: randomUUID() },
+    });
+    await db.starCharge.createMany({
+      data: [1, 2].map((n) => ({
+        id: randomUUID(),
+        orderId: order.id,
+        expires: new Date(Date.now() + n * 86400000),
+      })),
+    });
+    expect((await personal(inviter)).access.free).toBe(2);
+    const response = await call("admin/overview", admin, { days: 7 });
+    expect(response.status).toBe(201);
+    const dashboard = await response.json();
+    expect(dashboard.series).toHaveLength(7);
+    expect(dashboard.bySource).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: "video_a", people: 1 }),
+        expect.objectContaining({
+          source: "Реферальная ссылка",
+          buyers: 1,
+          net: 100,
+        }),
+      ]),
+    );
+    const find = await (
+      await call("admin/overview", admin, { days: 7, search: "8353" })
+    ).json();
+    expect(find.people).toMatchObject([
+      { telegramId: "8353", referrer: "8352", channel: "chat", plus: true },
+    ]);
+    expect(JSON.stringify(find)).not.toContain("inviteCode");
+    expect(JSON.stringify(find)).not.toContain("accounts");
+    await db.starCharge.updateMany({
+      where: { orderId: order.id },
+      data: { refunded: true },
+    });
+    expect((await personal(inviter)).access.free).toBe(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 30000);
+
+test("Reminders require opt-in and private bot contact, use local days and cannot duplicate or leak labels", async () => {
+  const token = await start(8401);
+  const prefs = {
+    remind: true,
+    zone: "Europe/Minsk",
+    hour: 9,
+    lead: 1,
+    family: false,
+  };
+  expect((await call("reminders", token, prefs)).status).toBe(409);
+  await telegramText(8401, "/start", 1);
+  expect(
+    (await call("reminders", token, { ...prefs, zone: "incorrect" })).status,
+  ).toBe(400);
+  expect((await call("reminders", token, prefs)).status).toBe(201);
+  const space = await personal(token);
+  const plan = {
+    op: "create",
+    kind: "bill",
+    name: "Частная подписка",
+    accountId: space.accounts[0].id,
+    amount: 12345,
+    installment: 0,
+    due: "2027-01-02",
+    funded: false,
+  };
+  expect(
+    (
+      await call("changes", token, {
+        requestId: randomUUID(),
+        spaceId: space.id,
+        revision: 0,
+        action: {
+          type: "plan",
+          id: randomUUID(),
+          group: "personal",
+          revision: 0,
+          command: plan,
+        },
+      })
+    ).status,
+  ).toBe(201);
+  const sent: Record<string, unknown>[] = [];
+  const bot = async (method: string, body: Record<string, unknown>) => {
+    expect(method).toBe("sendMessage");
+    sent.push(body);
+    return true;
+  };
+  const run = (iso: string) =>
+    sendReminders(db, bot, stars.base, new Date(iso));
+  await run("2027-01-01T05:30Z");
+  expect(sent).toHaveLength(0);
+  await Promise.all([run("2027-01-01T06:00Z"), run("2027-01-01T06:01Z")]);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].text).toContain("Завтра");
+  expect(sent[0].text).not.toContain("Частная");
+  expect(sent[0].text).not.toContain("12345");
+  expect((await telegramText(8401, "/stop", 2)).text).toContain("выключены");
+  await run("2027-01-02T06:00Z");
+  expect(sent).toHaveLength(1);
+}, 30000);
+
+test("Deletion requires a current private snapshot, revokes all sessions and preserves the remaining family", async () => {
+  const a = await start(8501),
+    another = await start(8501),
+    b = await start(8502);
+  const personalSpace = await personal(a);
+  const data = {
+    confirmation: "УДАЛИТЬ",
+    personalId: personalSpace.id,
+    revision: 0,
+    family: null,
+  };
+  expect((await call("account/delete", b, data)).status).toBe(404);
+  expect(
+    (await call("account/delete", a, { ...data, confirmation: "" })).status,
+  ).toBe(400);
+  expect(
+    (await call("account/delete", a, { ...data, revision: 1 })).status,
+  ).toBe(409);
+  await call("family", a, { type: "create", nickname: "Первый" });
+  const family = async (token: string) =>
+    (await (await call("book", token)).json()).spaces.find(
+      (s: { kind: string }) => s.kind === "family",
+    );
+  const spaceId = (await family(a)).id;
+  const { code } = await (
+    await call("family", a, { type: "invite", spaceId })
+  ).json();
+  await call("family", b, { type: "join", nickname: "Второй", code });
+  const group = await family(a);
+  expect((await call("account/delete", a, data)).status).toBe(409);
+  const successor = group.members.find((m: { self: boolean }) => !m.self).id;
+  const transfer = { id: spaceId, revision: group.revision, successor };
+  expect(
+    (
+      await call("account/delete", a, {
+        ...data,
+        family: { ...transfer, successor: null },
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await call("account/delete", a, { ...data, family: transfer })).status,
+  ).toBe(201);
+  expect((await call("book", another)).status).toBe(401);
+  expect(
+    await db.space.findUnique({ where: { id: personalSpace.id } }),
+  ).toBeNull();
+  expect((await family(b)).role).toBe("owner");
+  expect((await family(b)).members).toHaveLength(1);
+  expect((await personal(await start(8501))).id).not.toBe(personalSpace.id);
+}, 30000);
+
+test("Headers restrict framing, sensitive actions are rate limited before work and users remain isolated", async () => {
+  const token = await start(8601);
+  const wallet = await call("book", token);
+  expect(wallet.headers.get("content-security-policy")).toContain(
+    "frame-ancestors",
+  );
+  expect(wallet.headers.get("x-powered-by")).toBeNull();
+  for (let i = 0; i < 15; i++)
+    expect((await call("billing/renewal", token, {})).status).toBe(400);
+  const last = await call("billing/renewal", token, {});
+  expect(last.status).toBe(429);
+  expect(last.headers.get("retry-after")).toBe("60");
+  expect((await call("billing/renewal", await start(8602), {})).status).toBe(
+    400,
+  );
+}, 30000);
+test("Legal pages are public, opt-out and payment support work without authentication", async () => {
+  vi.stubEnv("FINLAD_OPERATOR", "ИП <strong>Пример</strong>");
+  try {
+    for (const [path, needle] of [
+      ["terms", "/paysupport"],
+      ["privacy", "/stop"],
+    ]) {
+      const res = await fetch(origin + "/" + path);
+      expect(res.status).toEqual(200);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      const html = await res.text();
+      expect(html).toContain(needle);
+      expect(html).toContain("&lt;strong&gt;");
+      expect(html).not.toContain(stars.secret);
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

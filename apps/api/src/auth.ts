@@ -46,11 +46,11 @@ export function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export async function login(db: Database, id: string) {
+export async function login(db: Database, id: string, source?: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + 3600_000);
   await db.$transaction(async (tx) => {
-    const person = await ensurePerson(tx, id);
+    const person = await ensurePerson(tx, id, source);
     await tx.session.deleteMany({ where: { expires: { lte: new Date() } } });
     await tx.session.create({
       data: { digest: digest(token), personId: person.id, expires },
@@ -70,14 +70,53 @@ export async function authenticate(db: Database, header?: string) {
   return session;
 }
 
-export async function ensurePerson(tx: Transaction, id: string) {
+export async function ensurePerson(
+  tx: Transaction,
+  id: string,
+  parameter?: string,
+  chat = false,
+) {
   // Serialise first login for this user, including creation of the default wallet.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BigInt(id)}::bigint)`;
-  const person = await tx.person.upsert({
-    where: { telegramId: id },
-    create: { telegramId: id },
-    update: {},
-  });
+  const existing = await tx.person.findUnique({ where: { telegramId: id } });
+  const now = new Date();
+  const updates = {
+    lastActive: now,
+    deletedAt: null,
+    ...(chat ? { botStarted: true } : {}),
+  };
+  let person;
+  if (existing)
+    person = await tx.person.update({
+      where: { id: existing.id },
+      data: updates,
+    });
+  else {
+    const code = parameter?.startsWith("ref_") ? parameter.slice(4) : "";
+    const referrer = z.uuid().safeParse(code).success
+      ? await tx.person.findUnique({
+          where: { inviteCode: code, deletedAt: null },
+          select: { id: true },
+        })
+      : null;
+    const source = referrer
+      ? "referral"
+      : !parameter
+        ? "direct"
+        : /^src_[A-Za-z0-9_-]{1,48}$/.test(parameter)
+          ? parameter
+          : "unknown";
+    person = await tx.person.create({
+      data: {
+        ...updates,
+        telegramId: id,
+        registered: now,
+        source,
+        channel: chat ? "chat" : "app",
+        referrerId: referrer?.id,
+      },
+    });
+  }
   const member = await tx.membership.findUnique({
     where: { personId_kind: { personId: person.id, kind: "personal" } },
   });

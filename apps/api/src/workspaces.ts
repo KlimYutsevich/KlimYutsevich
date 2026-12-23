@@ -232,13 +232,14 @@ async function write(
     const { id, group, command } = action;
     if (group !== kind) throw new BadRequestException();
     const plans = changePlans(book, action);
-    if (
-      stars &&
-      command.op === "create" &&
-      book.plans.filter((p) => !finished(p)).length >= stars.free &&
-      !(await planAccess(tx, spaceId, actorId, stars)).plus
-    )
-      throw new ForbiddenException();
+    if (stars && command.op === "create") {
+      const count = book.plans.filter((p) => !finished(p)).length;
+      if (count >= stars.free) {
+        const access = await planAccess(tx, spaceId, actorId, stars);
+        if (!access.plus && count >= access.free)
+          throw new ForbiddenException();
+      }
+    }
     const { wallets } = balances(book.accounts, [
       ...book.entries,
       ...planRows(plans, kind),

@@ -9,8 +9,8 @@ docker info >/dev/null 2>&1 || fail "Запусти Docker Desktop и дожди
 docker compose version >/dev/null || fail "Нужен Docker Compose v2."
 mode=${1:-start}
 case "$mode" in
-  start|stop|status|logs|bot|stars|price|audit|refund) ;;
-  *) fail "Команды — start, stop, status, logs, bot, stars, price <число>, audit, refund <номер>." ;;
+  start|stop|status|logs|bot|stars|price|audit|refund|admin|backup|verify-backup) ;;
+  *) fail "Команды — start, stop, status, logs, bot, stars, admin <ID>, backup, verify-backup <файл>, price <число>, audit, refund <номер>." ;;
 esac
 if [[ "$mode" = price ]]; then
   [[ ${2:-} =~ ^([1-9][0-9]{0,3}|10000)$ ]] || fail "Цена должна быть целым числом от 1 до 10 000."
@@ -37,6 +37,37 @@ compose() {
   docker compose "${files[@]}" -f compose.yaml -f compose.app.yaml "$@"
 }
 case "$mode" in
+  admin)
+    ids=${2:-}
+    [[ "$ids" = off || "$ids" =~ ^[1-9][0-9]{0,15}(,[1-9][0-9]{0,15})*$ ]] || fail "Укажи свой числовой Telegram ID из /id или off для отключения доступа."
+    if [[ "$ids" = off ]]; then ids=""; fi
+    temp=$(mktemp .env.local.XXXXXX)
+    trap 'if [[ -f "$temp" ]]; then unlink "$temp"; fi' EXIT
+    sed '/^FINLAD_ADMIN_IDS=/d' .env.local > "$temp"
+    printf '\nFINLAD_ADMIN_IDS=%s\n' "$ids" >> "$temp"
+    mv "$temp" .env.local
+    compose up -d --wait
+    printf '%s\n' 'Список администраторов заменён. Открой настройки в Mini App заново.'
+    ;;
+  backup)
+    mkdir -p .backups
+    temp=$(mktemp .backups/pending.XXXXXX)
+    trap 'if [[ -f "$temp" ]]; then unlink "$temp"; fi' EXIT
+    compose exec -T db pg_dump -U finlad -Fc --no-owner --no-acl finlad > "$temp"
+    compose exec -T db pg_restore -l < "$temp" > /dev/null
+    dest=".backups/finlad-$(date -u +%Y%m%d-%H%M%S)-${temp##*.}.dump"
+    mv "$temp" "$dest"
+    printf '%s\n' "$dest"
+    exit ;;
+  verify-backup)
+    [[ -s ${2:-} ]] || fail "Укажи путь к доверенному архиву из команды backup."
+    trial="restore_$(openssl rand -hex 8)"
+    compose exec -T db createdb -U finlad "$trial"
+    trap 'compose exec -T db dropdb -U finlad "$trial"' EXIT
+    compose exec -T db pg_restore -U finlad --exit-on-error --no-owner --no-acl -d "$trial" < "$2"
+    compose exec -T db psql -U finlad -d "$trial" -v ON_ERROR_STOP=1 -c 'SELECT 1 FROM "Person" LIMIT 1' > /dev/null
+    printf '%s\n' 'Архив восстановлен в отдельной временной базе и проверен.'
+    exit ;;
   audit|refund) compose exec -T -w /app/apps/api app node --import tsx src/operator.ts "$@"; exit ;;
   stop) compose stop; exit ;;
   status) compose ps; exit ;;
@@ -74,7 +105,9 @@ case "$mode" in
       printf 'FINLAD_PUBLIC_URL=%s\nFINLAD_TERMS_URL=%s\nFINLAD_SUPPORT=%s\nTELEGRAM_WEBHOOK_SECRET=%s\nFINLAD_STARS_ENABLED=%s\nFINLAD_BOT_ENABLED=1\n' \
         "$url" "$terms" "$support" "$(openssl rand -hex 32)" "$enabled" >> "$temp"
       config=$temp
-      compose run --rm --no-deps -T app node scripts/stars.mjs --apply
+      username=$(compose run --rm --no-deps -T app node scripts/stars.mjs --apply)
+      [[ "$username" =~ ^[a-zA-Z0-9_]{5,32}$ ]] || fail "Проверь имя бота."
+      printf 'FINLAD_BOT_USERNAME=%s\n' "$username" >> "$temp"
     fi
     mv "$temp" .env.stars
     config=.env.stars

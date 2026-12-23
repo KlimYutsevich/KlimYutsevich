@@ -5,3 +5,5 @@ dist/
 .turbo/
 /packages/database/src/generated/
 dist-standalone/
+
+.backups/

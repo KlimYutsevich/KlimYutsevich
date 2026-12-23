@@ -47,6 +47,9 @@ export async function registerStars(env, request = fetch) {
     const termsReply = await request(terms, options());
     if (!termsReply.ok) throw Error("terms");
   }
+  const me = await telegram("getMe");
+  if (me?.is_bot !== true || !/^[A-Za-z0-9_]{5,32}$/.test(me.username ?? ""))
+    throw Error("telegram");
   const commands = [
     ["start", "Начать и открыть приложение"],
     ["balance", "Баланс и счета"],
@@ -55,6 +58,11 @@ export async function registerStars(env, request = fetch) {
     ["plan", "Платежи и цели"],
     ["cancel", "Отменить черновик"],
     ["plus", "Подписка Plus"],
+    ["invite", "Ссылка для друзей"],
+    ["reminders", "Настройки напоминаний"],
+    ["stop", "Выключить напоминания"],
+    ["id", "Мой Telegram ID"],
+    ["support", "Связаться с поддержкой"],
     ["help", "Как записывать операции"],
     ["paysupport", "Помощь с оплатой"],
     ["terms", "Условия"],
@@ -76,6 +84,7 @@ export async function registerStars(env, request = fetch) {
     })) !== true
   )
     throw Error("telegram");
+  return me.username;
 }
 
 if (
@@ -84,8 +93,8 @@ if (
 ) {
   try {
     if (process.argv[2] !== "--apply") throw Error("configuration");
-    await registerStars(process.env);
-    console.log(
+    console.log(await registerStars(process.env));
+    console.error(
       "Telegram принял webhook и команды. Проверь /start в личном чате с ботом.",
     );
   } catch (error) {
@@ -99,7 +108,7 @@ if (
     };
     console.error(
       messages[error.message] ??
-        "Не удалось подключить Stars. Проверь сеть, токен и HTTPS-адрес.",
+        "Не удалось подключить бота. Проверь сеть, токен и HTTPS-адрес.",
     );
     process.exitCode = 1;
   }

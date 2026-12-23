@@ -1,3 +1,4 @@
+import { botLink } from "./audience";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { emptyJson, type Database, type Transaction } from "@finlad/database";
@@ -64,7 +65,7 @@ const help = [
   "FinLad · Личный и семейный бюджет",
   "Напиши «кофе 250», «зарплата 85000» или «+ 1500 подработка». Проверь черновик и подтверди его кнопкой. Запись появится и в приложении.",
   "По умолчанию бюджет личный. Для общего добавь «семья» в начале, например «семья продукты 45,90». При нескольких счетах укажи номер, например «@2 такси 300».",
-  "/balance — баланс и номера счетов\n/today — доступно на день\n/history — последние операции\n/plan — цели и платежи\n/plus — подписка\n/cancel — отменить черновик\n/support — помощь\n/privacy — данные\n/ai — ИИ в разработке",
+  "/balance — баланс и номера счетов\n/today — доступно на день\n/history — последние операции\n/plan — цели и платежи\n/plus — подписка\n/cancel — отменить черновик\n/invite — пригласить друга\n/reminders — напоминания\n/stop — отключить напоминания\n/id — мой ID\n/support — помощь\n/privacy — данные\n/ai — ИИ в разработке",
   "Для общих отчётов добавь «семья» после команды. Сообщения остаются в Telegram. Не отправляй номера карт и пароли.",
 ].join("\n\n");
 function money(amount: number, currency: Currency) {
@@ -265,13 +266,15 @@ export async function chatReply(
     return reply(
       [
         options.support && "Поддержка @" + options.support,
-        stars && "Условия " + stars.terms,
+        (stars || options.base) &&
+          "Условия " + (stars?.terms ?? options.base + "/terms"),
         options.base && "Конфиденциальность " + options.base + "/privacy",
       ]
         .filter(Boolean)
         .join("\n") || "Поддержка в приложении.",
     );
   }
+  if (lower === "/id") return reply("Твой Telegram ID · " + telegramId);
   if (lower === "/ai" || lower === "ии") return reply("ИИ · В разработке");
   if (lower === "/help" || lower === "помощь")
     return reply(help, undefined, true);
@@ -279,7 +282,7 @@ export async function chatReply(
   let changed: string | undefined;
   const response = await db.$transaction(async (tx) => {
     const person = start
-      ? await ensurePerson(tx, telegramId)
+      ? await ensurePerson(tx, telegramId, text.split(" ")[1], true)
       : await tx.person.findUnique({ where: { telegramId } });
     if (!person)
       return reply(
@@ -288,6 +291,7 @@ export async function chatReply(
         true,
       );
     const personId = person.id;
+    if (person.deletedAt) return reply("Отправь /start для нового бюджета.");
     await tx.$queryRaw`SELECT id FROM "Person" WHERE id=${personId}::uuid FOR UPDATE`;
     const state = await tx.chatState.findUnique({ where: { personId } });
     if (state && state.lastMessage >= BigInt(m.message_id)) return { ok: true };
@@ -296,6 +300,38 @@ export async function chatReply(
       create: { personId, lastMessage: m.message_id },
       update: { lastMessage: m.message_id },
     });
+    if (!start)
+      await tx.person.update({
+        where: { id: personId },
+        data: { lastActive: new Date(), botStarted: true },
+      });
+    if (lower === "/stop") {
+      await tx.person.update({
+        where: { id: personId },
+        data: { remind: false, delivery: null },
+      });
+      await clear(tx, personId);
+      return reply("Напоминания выключены. Черновик удалён.");
+    }
+    if (lower === "/invite") {
+      const bot = botLink();
+      return reply(
+        bot
+          ? "Поделись ссылкой с другом. За первую оплаченную подписку друга ты получишь ещё одно место в бесплатном плане. Максимум пять дополнительных мест.\n" +
+              bot +
+              "?start=ref_" +
+              person.inviteCode
+          : "Ссылки пока недоступны.",
+      );
+    }
+    if (lower === "/reminders")
+      return reply(
+        "Напоминания " +
+          (person.remind ? "включены" : "выключены") +
+          ". В приложении открой настройки и выбери время. Для отключения отправь /stop.",
+        undefined,
+        true,
+      );
     if (start) {
       await clear(tx, personId);
       return reply(help, undefined, true);

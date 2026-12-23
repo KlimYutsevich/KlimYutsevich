@@ -7,6 +7,7 @@ export type BotMethod =
   | "refundStarPayment"
   | "getStarTransactions"
   | "getWebhookInfo"
+  | "sendMessage"
   | "getMe";
 export type BotCall = (
   method: BotMethod,

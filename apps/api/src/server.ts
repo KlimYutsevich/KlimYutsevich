@@ -1,3 +1,7 @@
+import { information } from "./legal";
+import { security } from "./protection";
+import { erase } from "./privacy";
+import { profile, setPreferences, dashboard } from "./audience";
 import { chatReply, type ChatOptions } from "./chat";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { type Assistant, suggest } from "./suggest";
@@ -65,9 +69,15 @@ export async function createServer(
   chat: ChatOptions | undefined = stars,
 ) {
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
-  const { io, notify } = liveUpdates(db);
+  const { protect, socket } = security(chat?.secret ?? stars?.secret);
+  const { io, notify } = liveUpdates(db, socket);
   async function billingChanged(personId: string) {
     io.to(personId).emit("refresh");
+    const buyer = await db.person.findUnique({
+      where: { id: personId },
+      select: { referrerId: true },
+    });
+    if (buyer?.referrerId) io.to(buyer.referrerId).emit("refresh");
     const family = await db.membership.findFirst({
       where: { personId, kind: "family", role: "owner" },
     });
@@ -84,9 +94,59 @@ export async function createServer(
     @Post("session")
     @Header("Cache-Control", "no-store")
     start(@Body("initData") raw: unknown) {
-      return login(db, telegramId(raw, botToken));
+      const id = telegramId(raw, botToken);
+      // Use the signed field only. Never accept query-string campaign overrides.
+      return login(
+        db,
+        id,
+        new URLSearchParams(raw as string).get("start_param") ?? undefined,
+      );
     }
 
+    @Get("profile")
+    async preferences(@Headers("authorization") header: string) {
+      return profile(
+        db,
+        (await authenticate(db, header)).personId,
+        chat,
+        stars,
+      );
+    }
+    @Post("reminders")
+    async reminders(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      return setPreferences(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+        chat,
+      );
+    }
+    @Post("admin/overview")
+    async overview(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      return dashboard(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+        stars,
+      );
+    }
+    @Post("account/delete")
+    async remove(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      const { personId } = await authenticate(db, header);
+      const familyId = await erase(db, personId, body);
+      io.in(personId).disconnectSockets(true);
+      if (familyId) await notify(familyId);
+      return { deleted: true };
+    }
     @Post("logout")
     async logout(@Headers("authorization") header: string) {
       const session = await authenticate(db, header);
@@ -199,12 +259,28 @@ export async function createServer(
       return { duplicate };
     }
   }
-  @Module({ controllers: [ControllerV1] })
+  @Controller()
+  class PublicPages {
+    @Get("privacy")
+    @Header("Content-Type", "text/html; charset=utf-8")
+    privacy() {
+      return information("privacy", chat, stars);
+    }
+    @Get("terms")
+    @Header("Content-Type", "text/html; charset=utf-8")
+    terms() {
+      return information("terms", chat, stars);
+    }
+  }
+  @Module({ controllers: [ControllerV1, PublicPages] })
   class ApiModule {}
   const app = await NestFactory.create<NestExpressApplication>(ApiModule, {
     logger: false,
     abortOnError: false,
   });
+  app.getHttpAdapter().getInstance().disable("x-powered-by");
+  app.use(protect);
+  app.useBodyParser("json", { limit: "64kb", inflate: false });
   io.attach(app.getHttpServer());
   app.useGlobalFilters(new SafeErrors());
   return app;

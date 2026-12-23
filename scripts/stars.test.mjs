@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerStars } from "./stars.mjs";
+const me = { username: "finlad_test_bot", is_bot: true };
 const env = {
   TELEGRAM_BOT_TOKEN: "test",
   TELEGRAM_WEBHOOK_SECRET: "s".repeat(32),
@@ -30,13 +31,15 @@ test("Registration checks HTTPS and preserves another bot handler", async () => 
 });
 test("Webhook uses the exact application route and retains pending payments", async () => {
   let body;
-  await registerStars(env, async (url, params) => {
+  const name = await registerStars(env, async (url, params) => {
     if (url.endsWith("health")) return Response.json({ ok: true });
     if (url.endsWith("getWebhookInfo"))
       return Response.json({ ok: true, result: { url: "" } });
+    if (url.endsWith("getMe")) return Response.json({ ok: true, result: me });
     body = JSON.parse(params.body);
     return Response.json({ ok: true, result: true });
   });
+  assert.equal(name, me.username);
   assert.deepEqual(body, {
     url: "https://example.org/api/telegram",
     secret_token: env.TELEGRAM_WEBHOOK_SECRET,
@@ -53,7 +56,11 @@ test("Test environment registers commands in private chats and checks the terms 
     calls.push([url.split("/").at(-1), JSON.parse(params.body)]);
     return Response.json({
       ok: true,
-      result: url.endsWith("getWebhookInfo") ? { url: "" } : true,
+      result: url.endsWith("getWebhookInfo")
+        ? { url: "" }
+        : url.endsWith("getMe")
+          ? me
+          : true,
     });
   };
   await registerStars(
@@ -62,8 +69,9 @@ test("Test environment registers commands in private chats and checks the terms 
   );
   assert.deepEqual(
     calls.map((x) => x[0]),
-    ["getWebhookInfo", "setMyCommands", "setWebhook"],
+    ["getWebhookInfo", "getMe", "setMyCommands", "setWebhook"],
   );
-  assert.equal(calls[1][1].scope.type, "all_private_chats");
-  assert.ok(calls[1][1].commands.some((x) => x.command === "balance"));
+  assert.equal(calls[2][1].scope.type, "all_private_chats");
+  for (const name of ["balance", "invite", "reminders", "id", "stop"])
+    assert.ok(calls[2][1].commands.some((x) => x.command === name));
 });
