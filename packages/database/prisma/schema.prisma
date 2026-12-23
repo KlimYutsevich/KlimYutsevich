@@ -24,6 +24,7 @@ model Person {
   telegramId String @unique
   orders StarOrder[]
   aiUsage AiUsage?
+  chat ChatState?
   memberships Membership[]
   sessions Session[]
   changes Mutation[]
@@ -180,4 +181,13 @@ model AiUsage {
   person Person @relation(fields:[personId],references:[id],onDelete:Cascade)
   day DateTime @db.Date
   calls Int
+}
+
+model ChatState {
+  personId String @id @db.Uuid
+  person Person @relation(fields:[personId],references:[id],onDelete:Cascade)
+  lastMessage BigInt
+  draft Json?
+  expires DateTime? @db.Timestamptz
+  @@index([expires])
 }

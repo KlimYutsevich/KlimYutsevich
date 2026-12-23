@@ -23,7 +23,10 @@ export async function registerStars(env, request = fetch) {
   });
   async function telegram(method, body = {}) {
     const response = await request(
-      "https://api.telegram.org/bot" + token + (env.FINLAD_TELEGRAM_TEST==="1"?"/test/":"/") + method,
+      "https://api.telegram.org/bot" +
+        token +
+        (env.FINLAD_TELEGRAM_TEST === "1" ? "/test/" : "/") +
+        method,
       {
         ...options(),
         method: "POST",
@@ -40,6 +43,30 @@ export async function registerStars(env, request = fetch) {
   if (!health.ok || (await health.json()).ok !== true) throw Error("health");
   const previous = await telegram("getWebhookInfo");
   if (previous?.url !== "" && previous?.url !== url) throw Error("occupied");
+  if (env.FINLAD_STARS_ENABLED === "1") {
+    const termsReply = await request(terms, options());
+    if (!termsReply.ok) throw Error("terms");
+  }
+  const commands = [
+    ["start", "Начать и открыть приложение"],
+    ["balance", "Баланс и счета"],
+    ["today", "Доступно на день"],
+    ["history", "Последние операции"],
+    ["plan", "Платежи и цели"],
+    ["cancel", "Отменить черновик"],
+    ["plus", "Подписка Plus"],
+    ["help", "Как записывать операции"],
+    ["paysupport", "Помощь с оплатой"],
+    ["terms", "Условия"],
+    ["privacy", "Конфиденциальность"],
+  ].map(([command, description]) => ({ command, description }));
+  if (
+    (await telegram("setMyCommands", {
+      commands,
+      scope: { type: "all_private_chats" },
+    })) !== true
+  )
+    throw Error("commands");
   if (
     (await telegram("setWebhook", {
       url,
@@ -58,9 +85,13 @@ if (
   try {
     if (process.argv[2] !== "--apply") throw Error("configuration");
     await registerStars(process.env);
-    console.log("Telegram принял webhook. Проверь подписку в разделе «План».");
+    console.log(
+      "Telegram принял webhook и команды. Проверь /start в личном чате с ботом.",
+    );
   } catch (error) {
     const messages = {
+      terms:
+        "Публичные условия недоступны. Проверь HTTPS-ссылку без переадресации.",
       occupied:
         "У бота другой webhook. Оставил его без изменений. Используй отдельного бота.",
       configuration: "Проверь параметры Stars и явный флаг --apply.",

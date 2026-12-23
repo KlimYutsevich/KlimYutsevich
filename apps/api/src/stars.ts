@@ -262,41 +262,6 @@ export async function telegramUpdate(
   if (!update.message) return { ok: true };
   const m = message.parse(update.message);
   if (m.chat.id <= 0) return { ok: true };
-  const command = m.text?.split(/[@\s]/)[0] ?? "";
-  if (
-    [
-      "/start",
-      "/help",
-      "/support",
-      "/paysupport",
-      "/terms",
-      "/privacy",
-    ].includes(command)
-  )
-    return {
-      method: "sendMessage",
-      chat_id: m.chat.id,
-      text:
-        (command === "/start"
-          ? "FinLad · Личный и семейный бюджет\nЗаписывай расходы, планируй платежи и смотри, сколько осталось на день.\n\n"
-          : "") +
-        "FinLad Plus · " +
-        stars.price +
-        " ⭐ за 30 дней с автопродлением. Отмена в разделе «План» или в Telegram.\nПоддержка платежей @" +
-        stars.support +
-        "\nУсловия " +
-        stars.terms +
-        (stars.base ? "\nКонфиденциальность " + stars.base + "/privacy" : ""),
-      ...(stars.base
-        ? {
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: "Открыть FinLad", web_app: { url: stars.base } }],
-              ],
-            },
-          }
-        : {}),
-    };
   const paid = m.successful_payment;
   const event = paid ?? m.refunded_payment;
   if (!event) return { ok: true };

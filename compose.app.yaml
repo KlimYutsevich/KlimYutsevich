@@ -11,6 +11,8 @@ services:
     environment:
       DATABASE_URL: postgresql://finlad:${POSTGRES_PASSWORD:?Set a local database password}@db:5432/finlad
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Run bash scripts/finlad.sh first}
+      FINLAD_BOT_ENABLED: ${FINLAD_BOT_ENABLED:-0}
+      TZ: ${FINLAD_TZ:-UTC}
       FINLAD_STARS_ENABLED: ${FINLAD_STARS_ENABLED:-0}
       FINLAD_STARS_PRICE: ${FINLAD_STARS_PRICE:-}
       FINLAD_FREE_PLANS: ${FINLAD_FREE_PLANS:-}

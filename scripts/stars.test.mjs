@@ -44,3 +44,26 @@ test("Webhook uses the exact application route and retains pending payments", as
     drop_pending_updates: false,
   });
 });
+test("Test environment registers commands in private chats and checks the terms URL first", async () => {
+  const calls = [];
+  const mock = async (url, params) => {
+    if (url.endsWith("health")) return Response.json({ ok: true });
+    if (url === env.FINLAD_TERMS_URL) return new Response("terms");
+    assert.ok(url.includes("/test/"));
+    calls.push([url.split("/").at(-1), JSON.parse(params.body)]);
+    return Response.json({
+      ok: true,
+      result: url.endsWith("getWebhookInfo") ? { url: "" } : true,
+    });
+  };
+  await registerStars(
+    { ...env, FINLAD_TELEGRAM_TEST: "1", FINLAD_STARS_ENABLED: "1" },
+    mock,
+  );
+  assert.deepEqual(
+    calls.map((x) => x[0]),
+    ["getWebhookInfo", "setMyCommands", "setWebhook"],
+  );
+  assert.equal(calls[1][1].scope.type, "all_private_chats");
+  assert.ok(calls[1][1].commands.some((x) => x.command === "balance"));
+});

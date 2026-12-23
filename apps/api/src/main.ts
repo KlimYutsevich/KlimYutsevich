@@ -1,3 +1,4 @@
+import { chatFromEnv } from "./chat";
 import { connect } from "@finlad/database";
 import { starsFromEnv } from "./stars";
 import { createServer } from "./server";
@@ -8,7 +9,8 @@ const app = await createServer(
   db,
   token,
   starsFromEnv(token),
-  // This release must never initialize an external AI provider.
+  undefined, // Keep external AI disabled for this release.
+  chatFromEnv(),
 );
 const dist = process.env.FINLAD_WEB_DIST;
 if (dist) app.useStaticAssets(dist, { dotfiles: "deny", index: "index.html" });

@@ -1,3 +1,4 @@
+import { chatReply, type ChatOptions } from "./chat";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { type Assistant, suggest } from "./suggest";
 import "reflect-metadata";
@@ -20,6 +21,7 @@ import {
   Header,
   HttpCode,
   HttpException,
+  ForbiddenException,
   Catch,
   type ExceptionFilter,
   type ArgumentsHost,
@@ -60,6 +62,7 @@ export async function createServer(
   botToken: string,
   stars?: Stars,
   assistant?: Assistant,
+  chat: ChatOptions | undefined = stars,
 ) {
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
   const { io, notify } = liveUpdates(db);
@@ -164,6 +167,20 @@ export async function createServer(
       @Headers("x-telegram-bot-api-secret-token") secret: string | undefined,
       @Body() body: unknown,
     ) {
+      if (chat && body && typeof body === "object" && "message" in body) {
+        const m = body.message;
+        if (
+          m &&
+          typeof m === "object" &&
+          "text" in m &&
+          !("successful_payment" in m) &&
+          !("refunded_payment" in m)
+        ) {
+          if (secret !== chat.secret) throw new ForbiddenException();
+          return chatReply(db, m, chat, stars, notify);
+        }
+      }
+      if (!stars && chat && secret === chat.secret) return { ok: true };
       return telegramUpdate(db, secret, body, stars, billingChanged);
     }
 

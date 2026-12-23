@@ -773,3 +773,112 @@ test("Operator preview never charges, audit is read only and a refund is idempot
   expect((await personal(token)).access.plus).toBe(false);
   expect(await audit()).toEqual([]);
 });
+
+test("Private chat drafts are scoped, confirmed once, expire and respect live revocation", async () => {
+  const id = 8154,
+    other = 8155;
+  let counter = 50;
+  const send = async (
+    text: string,
+    actor = id,
+    seq = ++counter,
+    type = "private",
+    secret = stars.secret,
+  ) => {
+    const response = await fetch(origin + "/api/telegram", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-telegram-bot-api-secret-token": secret,
+      },
+      body: JSON.stringify({
+        update_id: seq,
+        message: {
+          message_id: seq,
+          date: Math.floor(Date.now() / 1000),
+          from: { id: actor, is_bot: false },
+          chat: { id: actor, type },
+          text,
+        },
+      }),
+    });
+    return response.json();
+  };
+  expect(await send("/balance", id, ++counter, "group")).toEqual({ ok: true });
+  expect(
+    (await send("кофе 250", id, ++counter, "private", "invalid")).status,
+  ).toBe(403);
+  expect((await send("/start")).text).toContain("/balance");
+  const token = await start(id),
+    guest = await start(other);
+  const draft = await send("кофе 250,11");
+  expect(draft.text).toContain("−250,11 RUB");
+  const save = draft.reply_markup.keyboard[0][0].text;
+  expect((await personal(token)).entries).toHaveLength(0);
+  expect((await send(save, other)).text).toContain("Нет активного");
+  const n = ++counter;
+  const results = await Promise.all([send(save, id, n), send(save, id, n)]);
+  expect(results.filter((x) => x.text?.includes("Записано"))).toHaveLength(1);
+  expect((await personal(token)).entries[0]).toMatchObject({
+    amount: -25011,
+    category: "Кафе",
+  });
+  expect((await send("/balance")).text).toContain("−250,11 RUB");
+  expect((await send("/history")).text).toContain("Кафе");
+  expect((await send("/today")).text).toContain("На день");
+  expect((await send("/plan")).text).toContain("пока нет");
+  expect((await send("/ai")).text).toContain("В разработке");
+  expect((await send("кофе 20 USD")).text).toContain("валюте");
+  expect((await send("кофе 20 такси 30")).text).not.toContain("Черновик");
+  const plus = await send("+ 1500 подработка");
+  expect(plus.text).toContain("Доход");
+  await send("да " + plus.reply_markup.keyboard[0][0].text.split(" ")[1]);
+  expect((await personal(token)).entries[0].amount).toBe(150000);
+  const stale = await send("метро 45");
+  const own = await personal(token);
+  const account = { ...own.accounts[0], name: "Кошелёк" };
+  await call("changes", token, {
+    spaceId: own.id,
+    revision: own.revision,
+    requestId: randomUUID(),
+    action: { type: "account", original: own.accounts[0], account },
+  });
+  expect((await send(stale.reply_markup.keyboard[0][0].text)).text).toContain(
+    "Бюджет изменился",
+  );
+  const canceled = await send("кофе 90");
+  await send("/cancel");
+  expect(
+    (await send(canceled.reply_markup.keyboard[0][0].text)).text,
+  ).toContain("Нет активного");
+  const expired = await send("кофе 100");
+  await db.chatState.updateMany({
+    where: { person: { telegramId: String(id) } },
+    data: { expires: new Date(1) },
+  });
+  expect((await send(expired.reply_markup.keyboard[0][0].text)).text).toContain(
+    "Нет активного",
+  );
+  await call("family", token, { type: "create", nickname: "Я" });
+  const shared = async () =>
+    (await (await call("book", token)).json()).spaces.find(
+      (s: { kind: string }) => s.kind === "family",
+    );
+  const spaceId = (await shared()).id;
+  const { code } = await (
+    await call("family", token, { type: "invite", spaceId })
+  ).json();
+  await call("family", guest, { type: "join", nickname: "Друг", code });
+  const common = await send("семья продукты 50", other);
+  expect(common.text).toContain("Семья");
+  await send(common.reply_markup.keyboard[0][0].text, other);
+  expect((await shared()).entries[0].amount).toBe(-5000);
+  expect((await personal(guest)).entries).toHaveLength(0);
+  expect((await send("/balance семья", other)).text).toContain("−50 RUB");
+  const removed = await send("семья продукты 70", other);
+  await call("family", guest, { type: "leave", spaceId });
+  expect(
+    (await send(removed.reply_markup.keyboard[0][0].text, other)).text,
+  ).toContain("Доступ");
+  expect((await shared()).entries).toHaveLength(1);
+}, 40000);

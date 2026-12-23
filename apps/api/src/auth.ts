@@ -6,7 +6,7 @@ import {
 } from "node:crypto";
 import { UnauthorizedException } from "@nestjs/common";
 import { z } from "zod";
-import type { Database } from "@finlad/database";
+import type { Database, Transaction } from "@finlad/database";
 
 const userSchema = z.object({ id: z.int().positive() });
 const ttl = 300;
@@ -50,37 +50,7 @@ export async function login(db: Database, id: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + 3600_000);
   await db.$transaction(async (tx) => {
-    // Serialise first login for this user, including creation of the default wallet.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BigInt(id)}::bigint)`;
-    const person = await tx.person.upsert({
-      where: { telegramId: id },
-      create: { telegramId: id },
-      update: {},
-    });
-    const member = await tx.membership.findUnique({
-      where: { personId_kind: { personId: person.id, kind: "personal" } },
-    });
-    if (!member) {
-      const space = await tx.space.create({ data: { kind: "personal" } });
-      await tx.membership.create({
-        data: {
-          role: "owner",
-          personId: person.id,
-          kind: "personal",
-          spaceId: space.id,
-        },
-      });
-      await tx.account.create({
-        data: {
-          spaceId: space.id,
-          id: crypto.randomUUID(),
-          name: "Основная карта",
-          opening: 0,
-          kind: "Карта",
-          currency: "RUB",
-        },
-      });
-    }
+    const person = await ensurePerson(tx, id);
     await tx.session.deleteMany({ where: { expires: { lte: new Date() } } });
     await tx.session.create({
       data: { digest: digest(token), personId: person.id, expires },
@@ -98,4 +68,39 @@ export async function authenticate(db: Database, header?: string) {
   if (!session || session.expires.getTime() <= Date.now())
     throw new UnauthorizedException();
   return session;
+}
+
+export async function ensurePerson(tx: Transaction, id: string) {
+  // Serialise first login for this user, including creation of the default wallet.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BigInt(id)}::bigint)`;
+  const person = await tx.person.upsert({
+    where: { telegramId: id },
+    create: { telegramId: id },
+    update: {},
+  });
+  const member = await tx.membership.findUnique({
+    where: { personId_kind: { personId: person.id, kind: "personal" } },
+  });
+  if (!member) {
+    const space = await tx.space.create({ data: { kind: "personal" } });
+    await tx.membership.create({
+      data: {
+        role: "owner",
+        personId: person.id,
+        kind: "personal",
+        spaceId: space.id,
+      },
+    });
+    await tx.account.create({
+      data: {
+        spaceId: space.id,
+        id: crypto.randomUUID(),
+        name: "Основная карта",
+        opening: 0,
+        kind: "Карта",
+        currency: "RUB",
+      },
+    });
+  }
+  return person;
 }

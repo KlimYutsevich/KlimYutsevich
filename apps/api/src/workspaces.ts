@@ -83,7 +83,11 @@ const changeSchema = z.object({
   ]),
 });
 
-async function readSpace(tx: Transaction, spaceId: string, group: Group) {
+export async function readSpace(
+  tx: Transaction,
+  spaceId: string,
+  group: Group,
+) {
   const accounts = accountListSchema.parse(
     (
       await tx.account.findMany({
@@ -388,42 +392,42 @@ export async function mutate(
   body: unknown,
   stars?: Stars,
 ) {
+  return db.$transaction((tx) => mutateInside(tx, actorId, body, stars));
+}
+
+export async function mutateInside(
+  tx: Transaction,
+  actorId: string,
+  body: unknown,
+  stars?: Stars,
+) {
   const parsed = changeSchema.safeParse(body);
   if (!parsed.success) throw new BadRequestException();
   const { spaceId, revision, requestId, action } = parsed.data;
   const fingerprint = digest(JSON.stringify(parsed.data));
-  return db.$transaction(async (tx) => {
-    const { space } = await lockSpace(tx, spaceId, actorId);
-    const previous = await tx.mutation.findUnique({
-      where: { spaceId_actorId_requestId: { spaceId, actorId, requestId } },
-    });
-    if (previous) {
-      if (previous.fingerprint !== fingerprint) throw new ConflictException();
-      return { duplicate: true, spaceId };
-    }
-    if (space.revision !== revision) throw new ConflictException();
-    const targetId = await write(
-      tx,
-      spaceId,
-      space.kind,
-      action,
-      actorId,
-      stars,
-    );
-    await tx.mutation.create({
-      data: {
-        actorId,
-        spaceId,
-        requestId,
-        fingerprint,
-        action: action.type,
-        targetId,
-      },
-    });
-    await tx.space.update({
-      where: { id: spaceId },
-      data: { revision: { increment: 1 } },
-    });
-    return { duplicate: false, spaceId };
+  const { space } = await lockSpace(tx, spaceId, actorId);
+  const previous = await tx.mutation.findUnique({
+    where: { spaceId_actorId_requestId: { spaceId, actorId, requestId } },
   });
+  if (previous) {
+    if (previous.fingerprint !== fingerprint) throw new ConflictException();
+    return { duplicate: true, spaceId };
+  }
+  if (space.revision !== revision) throw new ConflictException();
+  const targetId = await write(tx, spaceId, space.kind, action, actorId, stars);
+  await tx.mutation.create({
+    data: {
+      actorId,
+      spaceId,
+      requestId,
+      fingerprint,
+      action: action.type,
+      targetId,
+    },
+  });
+  await tx.space.update({
+    where: { id: spaceId },
+    data: { revision: { increment: 1 } },
+  });
+  return { duplicate: false, spaceId };
 }
