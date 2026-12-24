@@ -25,7 +25,9 @@ const planSchema = details.extend({
   created: time,
   revision: z.int().nonnegative(),
   archived: z.boolean(),
-  payments: z.array(amountPaid.extend({ time })),
+  payments: z.array(
+    amountPaid.extend({ time, partial: z.literal(true).optional() }),
+  ),
 });
 export type PlanItem = z.infer<typeof planSchema>;
 export const planChangeSchema = z.object({
@@ -48,6 +50,33 @@ export function remaining(item: PlanItem) {
   return item.payments.reduce(
     (sum, p) => sum - (p.amount - p.interest),
     item.amount,
+  );
+}
+
+// Only new payments that leave the instalment open carry a flag. Earlier
+// versions always advanced one month, so preserve those dates on upgrade.
+function creditSchedule(item: PlanItem) {
+  let periods = 0,
+    paid = 0;
+  for (const payment of item.payments) {
+    if (payment.partial) {
+      paid += payment.amount;
+      if (item.kind !== "credit" || paid >= item.installment)
+        throw new RangeError();
+    } else {
+      paid = 0;
+      periods++;
+    }
+  }
+  if (paid && remaining(item) === 0) throw new RangeError();
+  return { periods, paid };
+}
+
+export function creditDue(item: PlanItem) {
+  if (item.kind !== "credit") throw new RangeError();
+  return Math.min(
+    remaining(item),
+    item.installment - creditSchedule(item).paid,
   );
 }
 
@@ -104,6 +133,7 @@ export function readPlans(
     )
       throw new RangeError();
     seen.add(key);
+    if (p.payments.some((row) => row.partial)) creditSchedule(p);
     if (
       (p.kind === "credit") !== p.installment > 0 ||
       ((p.kind === "credit" || p.kind === "bill") && !p.due) ||
@@ -154,7 +184,16 @@ export function changePlans(
         if (finished(old)) throw new RangeError();
         item.payments = [
           ...old.payments,
-          { amount: command.amount, interest: command.interest, time: now },
+          {
+            amount: command.amount,
+            interest: command.interest,
+            time: now,
+            ...(old.kind === "credit" &&
+            command.amount < old.installment - creditSchedule(old).paid &&
+            command.amount - command.interest < remaining(old)
+              ? { partial: true as const }
+              : {}),
+          },
         ];
         break;
       case "undo":
@@ -241,7 +280,9 @@ export function nextDue(p: PlanItem) {
   if (!p.due || (p.kind !== "bill" && p.kind !== "credit")) return p.due;
   // Always derive from the original date so 31 Jan -> 28 Feb -> 31 Mar.
   const [year, month, day] = p.due.split("-").map(Number);
-  const last = new Date(year, month + p.payments.length, 0);
+  const periods =
+    p.kind === "credit" ? creditSchedule(p).periods : p.payments.length;
+  const last = new Date(year, month + periods, 0);
   last.setDate(Math.min(day, last.getDate()));
   return dayKey(last);
 }
@@ -276,7 +317,11 @@ export function forecast(
     if (item.kind === "bill") bills = safe(bills + item.amount * periods);
     else if (item.kind === "credit")
       principal = safe(
-        principal + Math.min(remaining(item), item.installment * periods),
+        principal +
+          Math.min(
+            remaining(item),
+            item.installment * periods - creditSchedule(item).paid,
+          ),
       );
     else principal = safe(principal + remaining(item));
   }

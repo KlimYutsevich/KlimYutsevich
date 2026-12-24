@@ -17,6 +17,7 @@ import {
   finished,
   forecast,
   nextDue,
+  creditDue,
   parseAmount,
   remaining,
   StaleEntry,
@@ -137,7 +138,7 @@ export function Planner(props: Props) {
           {show(goal ? p.amount - left : left)}
           {!masked && goal && <small>из {show(p.amount)}</small>}
           {!masked && p.kind === "credit" && !finished(p) && (
-            <small>платёж {show(Math.min(left, p.installment))}</small>
+            <small>платёж {show(creditDue(p))}</small>
           )}
         </b>
         <ChevronRight size={16} />
@@ -554,7 +555,9 @@ function PlanDialog({
               {credit && (
                 <p className="helper">
                   {original
-                    ? "Один платёж сдвигает срок на месяц. В расходы попадут только проценты."
+                    ? "К оплате " +
+                      show(creditDue(original)) +
+                      ". Можно платить частями. Дата сдвинется после полного взноса. В расходы попадут только проценты."
                     : "Для действующего кредита. Остаток счёта при добавлении не изменится."}
                 </p>
               )}

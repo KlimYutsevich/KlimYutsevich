@@ -173,6 +173,19 @@ def check_family(browser):
     expect(owner.locator("#rows")).to_contain_text("Общий билет", timeout=5000)
     assert balance(owner) == "−55₽"
 
+    # Both dialogs were opened on the same entry before the owner's edit.
+    guest.click(".edit-row")
+    owner.click(".edit-row")
+    owner.fill("#note", "Общий билет в театр")
+    owner.click("#form .primary")
+    expect(guest.locator("#rows")).to_contain_text("Общий билет в театр", timeout=5000)
+    guest.fill("#amount", "57")
+    guest.click("#form .primary")
+    expect(guest.locator("#error")).to_contain_text("изменилась")
+    guest.click("#editor .close")
+    assert balance(guest) == "−55₽"
+    expect(guest.locator("#rows")).to_contain_text("Общий билет в театр")
+
     owner.click("#new-budget")
     owner.fill("#budget-amount", "100")
     owner.click("#budget-editor .primary")

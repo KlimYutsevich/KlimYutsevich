@@ -4,6 +4,7 @@ import {
   changePlans,
   forecast,
   nextDue,
+  creditDue,
   planRows,
   readPlans,
   remaining,
@@ -155,4 +156,80 @@ test("A stale plan, cross-space account and invalid calendar date are rejected",
     readPlans([{ ...base, due: "2026-02-29" }], [account]),
   ).toThrow();
   expect(() => pay({ ...base, kind: "bill", funded: false }, 40)).toThrow();
+});
+
+test("Partial instalments reserve only the unpaid part until the due date is covered", () => {
+  const loan: PlanItem = {
+    ...base,
+    kind: "credit",
+    installment: 1000,
+    funded: false,
+  };
+  const partial = pay(pay(loan, 250, 50), 125);
+  expect(nextDue(partial)).toBe("2026-01-31");
+  expect(statement(partial)).toMatchObject({
+    balance: 9625,
+    expense: 50,
+    income: 0,
+  });
+  expect(remaining(partial)).toBe(5675);
+  expect(forecast([partial], 9625, null, new Date(2026, 0, 31))).toMatchObject({
+    principal: 625,
+    daily: 9000,
+  });
+  expect(forecast([partial], 9625, null, new Date(2026, 1, 28))).toMatchObject({
+    principal: 1625,
+    daily: 8000,
+  });
+  const paid = pay(partial, 625);
+  expect(nextDue(paid)).toBe("2026-02-28");
+  expect(nextDue(pay(paid, 2100))).toBe("2026-03-31");
+  const undone = changePlans(
+    { accounts: [account], plans: [paid] },
+    {
+      type: "plan",
+      group: paid.group,
+      id: paid.id,
+      revision: paid.revision,
+      command: { op: "undo" },
+    },
+  )[0];
+  expect(nextDue(undone)).toBe("2026-01-31");
+  expect(forecast([undone], 9625, null, new Date(2026, 0, 31)).principal).toBe(
+    625,
+  );
+  const old = readPlans(
+    [{ ...loan, payments: [{ amount: 125, interest: 0, time: 10 }] }],
+    [account],
+  )[0];
+  expect(nextDue(old)).toBe("2026-02-28");
+});
+
+test("A final payment clears a small loan and the partial marker cannot be forged", () => {
+  const loan: PlanItem = {
+    ...base,
+    kind: "credit",
+    installment: 1000,
+    amount: 450,
+    funded: false,
+  };
+  const partial = pay(loan, 400, 50);
+  expect(creditDue(partial)).toBe(100);
+  const closed = pay(partial, 110, 10);
+  expect(creditDue(closed)).toBe(0);
+  expect(remaining(closed)).toBe(0);
+  expect(forecast([closed], 9490, null, new Date(2026, 1, 1)).principal).toBe(
+    0,
+  );
+  const invalid = {
+    ...loan,
+    payments: [{ amount: 450, interest: 0, time: 10, partial: true }],
+  };
+  expect(() => readPlans([invalid], [account])).toThrow();
+  expect(() =>
+    readPlans([{ ...invalid, amount: 3000, installment: 400 }], [account]),
+  ).toThrow();
+  expect(() =>
+    readPlans([{ ...base, payments: invalid.payments }], [account]),
+  ).toThrow();
 });

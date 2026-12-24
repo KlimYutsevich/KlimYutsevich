@@ -11,6 +11,7 @@ import {
   forecast,
   localSuggestion,
   nextDue,
+  creditDue,
   parsePhrase,
   planRows,
   remaining,
@@ -161,9 +162,7 @@ function report(book: Book, command: string) {
             clean(p.name) +
             " · " +
             money(
-              p.kind === "credit"
-                ? Math.min(remaining(p), p.installment)
-                : remaining(p),
+              p.kind === "credit" ? creditDue(p) : remaining(p),
               currency(p.accountId),
             ),
         )
