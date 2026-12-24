@@ -37,12 +37,23 @@ export const scale: Record<Currency, number> = {
 
 export function parseAmount(input: string, currency: Currency = "RUB") {
   const digits = scale[currency];
-  const match = /^(\d{1,9})(?:[.,](\d+))?$/.exec(input.trim());
+  const match =
+    /^(\d{1,9}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:[.,](\d{1,2}))?$/.exec(
+      input.trim(),
+    );
   if (!match || (match[2]?.length ?? 0) > digits) return null;
   return (
-    Number(match[1]) * 10 ** digits +
+    Number(match[1].replace(/\s/g, "")) * 10 ** digits +
       Number((match[2] ?? "").padEnd(digits, "0")) || null
   );
+}
+
+export function parseOpening(input: string, currency: Currency) {
+  const value = input.trim().replace(/^−/, "-");
+  if (/^-?0{1,9}([.,]0{1,2})?$/.test(value)) return 0;
+  const amount = parseAmount(value.replace(/^-/, ""), currency);
+  if (amount === null || /^-\s/.test(value)) return null;
+  return value.startsWith("-") ? -amount : amount;
 }
 
 export function decimal(value: number, currency: Currency) {

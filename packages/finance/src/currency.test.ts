@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { currencySchema, decimal, parseAmount, quote } from "./currency";
+import {
+  currencySchema,
+  decimal,
+  parseAmount,
+  parseOpening,
+  quote,
+} from "./currency";
 import { balances, type Account } from "./ledger";
 
 const card: Account = {
@@ -41,4 +47,30 @@ test("Вторая сумма обязательна только для обм�
     balances([card, { ...dollar, currency: "RUB" }], [row]),
   ).toThrow();
   expect(() => balances([card, dollar], [{ ...row, to: undefined }])).toThrow();
+});
+
+test("Pasted amounts support complete digit groups, opening balances alone can be zero or negative", () => {
+  for (const currency of currencySchema.options) {
+    for (const text of ["1 234,56", "1\u00a0234.56", "1\u202f234,56"])
+      expect(parseAmount(text, currency)).toBe(123456);
+    expect(parseOpening("−1 234,56", currency)).toBe(-123456);
+    expect(parseOpening("-0.00", currency)).toBe(0);
+    expect(parseAmount("999 999 999,99", currency)).toBe(99999999999);
+    for (const text of [
+      "10 20",
+      "1 00 001",
+      "1111 234",
+      "1 234,345",
+      "1 234 567 890",
+      "1\n234",
+      "1  234",
+      "1.234,56",
+      "1,23.45",
+      "- 55",
+      "",
+    ])
+      expect(parseOpening(text, currency)).toBeNull();
+    expect(parseAmount("-10", currency)).toBeNull();
+    expect(parseAmount("0", currency)).toBeNull();
+  }
 });

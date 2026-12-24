@@ -1,3 +1,4 @@
+import { forecast, type PlanItem } from "@finlad/finance";
 import type { Account, Currency, Budget, Group } from "@finlad/finance";
 import type { overview } from "./demo";
 export type Rows = ReturnType<typeof overview>["rows"];
@@ -133,4 +134,33 @@ export function cashFlow(rows: Rows, period: Period, date: Date) {
     else bucket.expense -= row.amount;
   }
   return buckets;
+}
+
+// Both the home card and the breakdown must use the same currency, month,
+// workspace and reservations, even when account IDs overlap between spaces.
+export function monthlyPlan(
+  wallets: (Account & { balance: number })[],
+  plans: PlanItem[],
+  budgets: Budget[],
+  group: Group,
+  currency: Currency,
+  balance: number,
+  today: Date,
+  monthRows: Rows,
+) {
+  const accounts = wallets.filter(
+    (w) => w.group === group && w.currency === currency,
+  );
+  const ids = new Set(accounts.map((a) => a.id));
+  const items = plans.filter((p) => p.group === group && ids.has(p.accountId));
+  const limitLeft =
+    budgetProgress(budgets, group, currency, today, monthRows).find(
+      (item) => !item.budget.category,
+    )?.left ?? null;
+  return {
+    accounts,
+    items,
+    limitLeft,
+    totals: forecast(items, balance, limitLeft, today),
+  };
 }

@@ -24,3 +24,8 @@ const html = read("index.html")
 if (!html.includes("<style>") || !html.includes('<script type="module">'))
   throw new Error("Check Vite output before exporting the demo");
 writeFileSync("apps/web/dist/FinLad.html", html);
+
+writeFileSync(
+  "apps/web/dist/FinLad-start.html",
+  html.replace("<body>", "<body data-start>"),
+);

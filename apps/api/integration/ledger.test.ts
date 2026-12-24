@@ -1138,3 +1138,126 @@ test("Legal pages are public, opt-out and payment support work without authentic
     vi.unstubAllEnvs();
   }
 });
+
+test("Only a pristine personal book accepts setup. Validation, replay and races keep account and goal together", async () => {
+  const token = await start(1771),
+    stranger = await start(1772);
+  const initial = await personal(token);
+  const action = {
+    type: "setup",
+    group: "personal",
+    accountId: initial.accounts[0].id,
+    currency: "BYN",
+    opening: 123456,
+    goal: { id: randomUUID(), amount: 250000, name: "  Поездка  " },
+  };
+  const request = {
+    spaceId: initial.id,
+    revision: 0,
+    requestId: randomUUID(),
+    action,
+  };
+  expect((await call("changes", stranger, request)).status).toBe(404);
+  for (const patch of [
+    { opening: 0.1 },
+    { currency: "ABC" },
+    { goal: { ...action.goal, amount: 0 } },
+    { group: "family" },
+  ]) {
+    expect(
+      (
+        await call("changes", token, {
+          ...request,
+          action: { ...action, ...patch },
+        })
+      ).status,
+    ).toBe(400);
+  }
+  expect(
+    (
+      await call("changes", token, {
+        ...request,
+        action: { ...action, accountId: randomUUID() },
+      })
+    ).status,
+  ).toBe(409);
+  expect(await personal(token)).toMatchObject({
+    revision: 0,
+    accounts: [{ opening: 0, currency: "RUB" }],
+    plans: [],
+    entries: [],
+  });
+  const rival = {
+    ...request,
+    requestId: randomUUID(),
+    action: { ...action, currency: "KZT", opening: 0, goal: undefined },
+  };
+  const race = await Promise.all([
+    call("changes", token, request),
+    call("changes", token, rival),
+  ]);
+  expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = race[0].ok ? request : rival;
+  expect(await (await call("changes", token, winner)).json()).toMatchObject({
+    duplicate: true,
+  });
+  expect(
+    (
+      await call("changes", token, {
+        ...request,
+        revision: 1,
+        requestId: randomUUID(),
+      })
+    ).status,
+  ).toBe(409);
+  const final = await personal(await start(1771));
+  expect(final).toMatchObject({
+    revision: 1,
+    accounts: [
+      { opening: winner.action.opening, currency: winner.action.currency },
+    ],
+    entries: [],
+  });
+  expect(final.plans).toHaveLength(winner.action.goal ? 1 : 0);
+  if (winner.action.goal)
+    expect(final.plans[0]).toMatchObject({
+      kind: "goal",
+      name: "Поездка",
+      amount: 250000,
+      accountId: action.accountId,
+      payments: [],
+    });
+  const other = await personal(stranger);
+  const second = {
+    ...request,
+    spaceId: other.id,
+    action: {
+      ...action,
+      accountId: other.accounts[0].id,
+      opening: -25,
+      goal: undefined,
+    },
+  };
+  expect((await call("changes", stranger, second)).status).toBe(201);
+  expect(await personal(stranger)).toMatchObject({
+    accounts: [{ opening: -25 }],
+    entries: [],
+    plans: [],
+  });
+  expect(
+    (await call("family", token, { type: "create", nickname: "А" })).status,
+  ).toBe(201);
+  const family = (await (await call("book", token)).json()).spaces.find(
+    (s: { kind: string }) => s.kind === "family",
+  );
+  expect(
+    (
+      await call("changes", token, {
+        ...request,
+        spaceId: family.id,
+        revision: family.revision,
+        action: { ...action, accountId: family.accounts[0].id },
+      })
+    ).status,
+  ).toBe(409);
+});

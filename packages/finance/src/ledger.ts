@@ -3,6 +3,7 @@ export { appearanceSchema, sameAppearance, type Appearance } from "./shared";
 import { groupSchema, StaleEntry } from "./shared";
 export { StaleEntry } from "./shared";
 export * from "./planning";
+export * from "./setup";
 import { currencySchema } from "./currency";
 export * from "./currency";
 import { z } from "zod";

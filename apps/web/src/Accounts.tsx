@@ -11,7 +11,7 @@ import {
   Wallet,
 } from "lucide-react";
 import {
-  parseAmount,
+  parseOpening,
   currencyEdit,
   currencySchema,
   type Currency,
@@ -31,6 +31,7 @@ const icons = {
 
 interface Props {
   group: Group;
+  preferred: Currency;
   book: Book;
   wallets: (Account & { balance: number })[];
   masked: boolean;
@@ -87,6 +88,7 @@ function AccountDialog({
   account: initial,
   book,
   group,
+  preferred,
   wallets,
   onSaved,
   close,
@@ -110,7 +112,7 @@ function AccountDialog({
   const [name, setName] = useState(account?.name ?? "");
   const [kind, setKind] = useState<Account["kind"]>(account?.kind ?? "Карта");
   const [currency, setCurrency] = useState<Currency>(
-    account?.currency ?? "RUB",
+    account?.currency ?? preferred,
   );
   const [opening, setOpening] = useState(
     account ? decimal(account.opening, account.currency) : "0",
@@ -130,11 +132,8 @@ function AccountDialog({
       )
     )
       return setError("Счёт с таким названием уже есть.");
-    const value = opening.trim();
-    const absolute = /^0+([.,]0{1,2})?$/.test(value)
-      ? 0
-      : parseAmount(value.replace(/^-/, ""), currency);
-    if (absolute === null)
+    const value = parseOpening(opening, currency);
+    if (value === null)
       return setError(
         "Укажи остаток с точностью до двух знаков после запятой.",
       );
@@ -153,7 +152,7 @@ function AccountDialog({
           kind,
           appearance,
           name: clean,
-          opening: value.startsWith("-") ? -absolute : absolute,
+          opening: value,
           currency,
         },
       });

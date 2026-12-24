@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { activity, split } from "./analytics";
+import { activity, split, monthlyPlan } from "./analytics";
 import { overview, readBook } from "./demo";
 import { primary, type Entry } from "@finlad/finance";
 
@@ -76,4 +76,68 @@ test("График учитывает начало года и 29 февраля
   expect(cashFlow(rows, "all", date).map((p) => p.income)).toEqual([
     0, 0, 0, 700, 0, 0,
   ]);
+});
+
+test("Главная и план учитывают только общий лимит, счета и обязательства выбранной валюты и группы", () => {
+  const personal = { ...readBook(null).accounts[0], balance: 10000 };
+  const usd = { ...personal, currency: "USD" as const, id: "usd" };
+  const family = { ...personal, group: "family" as const };
+  const bill = {
+    id: "one",
+    group: personal.group,
+    accountId: personal.id,
+    kind: "bill" as const,
+    name: "Кино",
+    due: "2026-01-31",
+    amount: 1100,
+    installment: 0,
+    created: 1,
+    funded: false,
+    archived: false,
+    revision: 0,
+    payments: [],
+  };
+  const budget = {
+    id: "one",
+    group: personal.group,
+    currency: personal.currency,
+    amount: 9000,
+    category: "",
+    month: "2026-01",
+  };
+  const entry: Entry = {
+    id: "expense",
+    group: personal.group,
+    category: "Кафе",
+    amount: -200,
+    accountId: personal.id,
+    time: new Date(2026, 0, 29).getTime(),
+  };
+  const summary = monthlyPlan(
+    [personal, usd, family],
+    [
+      bill,
+      { ...bill, id: "two", accountId: "usd" },
+      { ...bill, id: "three", group: "family" },
+    ],
+    [
+      budget,
+      { ...budget, id: "category", amount: 500, category: "Кафе" },
+      { ...budget, id: "family", group: "family", amount: 100 },
+    ],
+    "personal",
+    "RUB",
+    10000,
+    new Date(2026, 0, 30),
+    [entry],
+  );
+  expect(summary.items).toEqual([bill]);
+  expect(summary.accounts).toEqual([personal]);
+  expect(summary.limitLeft).toBe(8800);
+  expect(summary.totals).toMatchObject({
+    days: 2,
+    bills: 1100,
+    free: 7700,
+    daily: 3850,
+  });
 });

@@ -31,15 +31,17 @@ with sync_playwright() as pw:
     page.click("#account-editor .primary")
     expect(page.locator(".wallet")).to_have_count(2)
     assert amounts(page, ".wallet b") == ["125139,50₽", "100₽"]
-    expected = ["125239,50₽", "85000₽", "2360,50₽"]
-    assert amounts(page, ".hero b, #balance") == expected
+    days = page.evaluate("()=>{const d=new Date();return new Date(d.getFullYear(), d.getMonth()+1,0).getDate()-d.getDate()+1}")
+    daily = f"{(12523950 // days) / 100:.2f}".replace(".", ",").removesuffix(",00") + "₽"
+    expected = ["125239,50₽", daily, "85000₽", "2360,50₽"]
+    assert amounts(page, "#balance, #home-daily, #income, #expense") == expected
     page.click("#add")
     page.fill("#amount", "10,25")
     page.click("[data-kind=transfer]")
     expect(page.locator("#target option")).to_have_count(1)
     submit(page)
     assert amounts(page, ".wallet b") == ["125129,25₽", "110,25₽"]
-    assert amounts(page, ".hero b, #balance") == expected
+    assert amounts(page, "#balance, #home-daily, #income, #expense") == expected
     page.reload()
     page.click(".edit-row")
     page.fill("#amount", "50")
@@ -50,7 +52,7 @@ with sync_playwright() as pw:
     page.click("#confirm .danger")
     expect(page.locator("#editor")).to_have_count(0)
     assert amounts(page, ".wallet b") == ["125139,50₽", "100₽"]
-    assert amounts(page, ".hero b, #balance") == expected
+    assert amounts(page, "#balance, #home-daily, #income, #expense") == expected
     page.click("#add")
     page.fill("#amount", "19,99")
     page.select_option("#account", index=1)

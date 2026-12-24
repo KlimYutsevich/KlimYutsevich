@@ -15,13 +15,11 @@ import {
   dayKey,
   decimal,
   finished,
-  forecast,
   nextDue,
   creditDue,
   parseAmount,
   remaining,
   StaleEntry,
-  type Account,
   type Currency,
   type Group,
   type PlanChange,
@@ -29,6 +27,7 @@ import {
 } from "@finlad/finance";
 import { groups, type Book } from "./demo";
 import { money } from "./money";
+import type { monthlyPlan } from "./analytics";
 import { useWriter } from "./writer";
 
 const kinds = {
@@ -39,15 +38,13 @@ const kinds = {
   bill: ["Подписка", CalendarClock],
 } as const;
 type Kind = keyof typeof kinds;
-type Wallet = Account & { balance: number };
 type Props = {
   plans: PlanItem[];
   offer?: Offer;
   group: Group;
   currency: Currency;
-  wallets: Wallet[];
   balance: number;
-  limitLeft: number | null;
+  summary: ReturnType<typeof monthlyPlan>;
   masked: boolean;
   blocked: boolean;
   today: Date;
@@ -69,16 +66,11 @@ export function Planner(props: Props) {
     currency,
     masked,
     blocked,
-    wallets,
     balance,
-    limitLeft,
+    summary: { items, limitLeft, totals },
     today,
   } = props;
   const [dialog, setDialog] = useState<PlanItem | null>();
-  const accounts = wallets.filter((w) => w.currency === currency);
-  const items = plans.filter(
-    (p) => p.group === group && accounts.some((a) => a.id === p.accountId),
-  );
   const used = plans.filter((p) => p.group === group && !finished(p)).length;
   function addPlan() {
     if (props.offer && !props.offer.plus && used >= props.offer.free) {
@@ -95,7 +87,6 @@ export function Planner(props: Props) {
     .filter((p) => !finished(p))
     .sort((a, b) => (nextDue(a) || "z").localeCompare(nextDue(b) || "z"));
   const archived = items.filter(finished);
-  const totals = forecast(live, balance, limitLeft, today);
   const show = (v: number) => money(v, masked, currency);
 
   function card(p: PlanItem) {
@@ -223,7 +214,6 @@ export function Planner(props: Props) {
       {dialog !== undefined && (
         <PlanDialog
           {...props}
-          wallets={accounts}
           original={dialog}
           close={() => setDialog(undefined)}
         />
@@ -235,7 +225,7 @@ export function Planner(props: Props) {
 function PlanDialog({
   group,
   currency,
-  wallets,
+  summary: { accounts: wallets },
   original,
   plans,
   close,

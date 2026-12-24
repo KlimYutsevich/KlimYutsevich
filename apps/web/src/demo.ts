@@ -1,5 +1,7 @@
 import {
   readEntries,
+  setupChanges,
+  type Setup,
   checkCurrencyEdit,
   sameAppearance,
   type CurrencyCorrection,
@@ -48,7 +50,12 @@ export const groups = {
   },
 } as const;
 
-export const key = "finlad.demo.v1";
+// Keep the first-run preview isolated from the example ledger.
+export const freshDemo =
+  typeof document !== "undefined" &&
+  (document.body.hasAttribute("data-start") ||
+    new URLSearchParams(location.search).get("start") === "1");
+export const key = freshDemo ? "finlad.demo.start.v1" : "finlad.demo.v1";
 
 const defaults: Account[] = (["personal", "family"] as const).map((group) => ({
   id: primary(group),
@@ -68,6 +75,7 @@ export type Book = {
   labels: Label[];
 };
 export type Action =
+  | Setup
   | Change
   | BudgetChange
   | PlanChange
@@ -82,7 +90,7 @@ export function overview(
   group: Group,
   entries: Entry[],
   accounts = defaults,
-  demo = true,
+  demo = !freshDemo,
   plans: PlanItem[] = [],
 ) {
   const local = accounts.filter((a) => a.group === group);
@@ -104,8 +112,10 @@ export function overview(
 }
 
 function check(book: Book) {
+  if (!book.accounts.some((a) => a.group === "personal"))
+    throw new Error("Missing personal account");
   for (const group of ["personal", "family"] as const)
-    overview(group, book.entries, book.accounts, true, book.plans);
+    overview(group, book.entries, book.accounts, !freshDemo, book.plans);
   return book;
 }
 
@@ -115,7 +125,7 @@ export function readBook(raw: string | null): Book {
     return check({
       version: 2,
       entries: readEntries(raw),
-      accounts: defaults,
+      accounts: freshDemo ? [{ ...defaults[0], opening: 0 }] : defaults,
       budgets: [],
       plans: [],
       labels: [],
@@ -147,20 +157,30 @@ export function readBook(raw: string | null): Book {
 
 export function loadDemo() {
   try {
-    return { ...readBook(localStorage.getItem(key)), blocked: false };
+    const raw = localStorage.getItem(key);
+    return {
+      ...readBook(raw),
+      blocked: false,
+      fresh: freshDemo && raw === null,
+    };
   } catch {
-    return { ...readBook(null), blocked: true };
+    return { ...readBook(null), blocked: true, fresh: false };
   }
 }
 
 export function apply(book: Book, action: Action): Book {
+  if (action.type === "setup") {
+    const { account, plan } = setupChanges(book, action);
+    const next = apply(book, account);
+    return plan ? apply(next, plan) : next;
+  }
   if (action.type === "plan") {
     const plans = changePlans(book, action);
     const { wallets } = overview(
       action.group,
       book.entries,
       book.accounts,
-      true,
+      !freshDemo,
       plans,
     );
     checkReservation(action, plans, wallets);
@@ -202,7 +222,10 @@ export function apply(book: Book, action: Action): Book {
 
 export async function saveChange(change: Action) {
   function commit() {
-    const next = apply(readBook(localStorage.getItem(key)), change);
+    const raw = localStorage.getItem(key);
+    if (change.type === "setup" && (!freshDemo || raw !== null))
+      throw new StaleEntry();
+    const next = apply(readBook(raw), change);
     localStorage.setItem(key, JSON.stringify(next));
     return next;
   }

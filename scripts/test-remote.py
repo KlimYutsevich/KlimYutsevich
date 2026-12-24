@@ -105,6 +105,90 @@ def check_personal(browser):
     print("Remote session, isolation and transaction lifecycle passed")
 
 
+def check_start(browser):
+    page = open_page(browser, 730)
+    stale = open_page(browser, 730, first=False)
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_viewport_size({"width": 390, "height": 844})
+
+    def capture(name):
+        if folder := os.getenv("FINLAD_SCREENSHOTS"):
+            page.screenshot(path=os.path.join(folder, "FinLad-" + name + ".png"))
+
+    def fits():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator("dialog[open]").evaluate_all("(dialogs)=>dialogs.every(d=>d.scrollWidth <= d.clientWidth)")
+
+    capture("welcome")
+    for p in (page, stale):
+        p.click("#setup-open")
+    page.select_option("#setup-currency", "BYN")
+    page.fill("#setup-opening", "1 230,50")
+    page.click("#setup-add-goal")
+    page.fill("#setup-name", "На отпуск")
+    page.fill("#setup-target", "2 500")
+    capture("setup")
+    page.set_viewport_size({"width": 320, "height": 568})
+    fits()
+    page.fill("#setup-opening", "12 30")
+    page.click("#setup .primary")
+    expect(page.locator("#setup [role=alert]")).to_contain_text("остаток")
+    page.fill("#setup-opening", "1 230,50")
+    page.fill("#setup-target", "0")
+    page.click("#setup .primary")
+    expect(page.locator("#setup [role=alert]")).to_contain_text("цели")
+    page.fill("#setup-target", "2 500")
+    expected = page.inner_text("#setup-daily")
+    page.click("#setup .primary")
+    expect(page.locator("#setup")).to_have_count(0)
+    expect(page.locator("#balance")).to_have_text("1 230,50 BYN")
+    expect(page.locator("#income")).to_have_text("0 BYN")
+    assert page.inner_text("#home-daily") == expected
+    fits()
+    expect(stale.locator("#balance")).to_have_text("1 230,50 BYN", timeout=10000)
+    stale.fill("#setup-opening", "5")
+    stale.click("#setup .primary")
+    expect(stale.locator("#setup [role=alert]")).to_contain_text("уже изменился")
+    stale.close()
+
+    page.click("#new-account")
+    expect(page.locator("#currency")).to_have_value("BYN")
+    page.click("#account-editor .close")
+    page.click("#add")
+    page.fill("#amount", "14,50")
+    page.select_option("#category", "Кафе")
+    page.fill("#note", "Завтрак")
+    page.click("#form .primary")
+    expect(page.locator("#balance")).to_have_text("1 216 BYN")
+    expect(page.locator("#expense")).to_have_text("14,50 BYN")
+    page.reload()
+    expect(page.locator("#balance")).to_have_text("1 216 BYN")
+    expect(page.locator("#tour, #setup-open")).to_have_count(0)
+    assert page.evaluate("localStorage.length") == 0
+    fits()
+    page.click("#eye")
+    expect(page.locator("#home-daily")).to_have_text("•••••")
+    page.click("#eye")
+    page.set_viewport_size({"width": 390, "height": 844})
+    capture("first-expense")
+    page.click("#open-plan")
+    expect(page.locator(".plan-row")).to_contain_text("На отпуск")
+    page.click(".plan-row")
+    page.fill("#plan-amount", "216")
+    page.click("#plan-editor .primary")
+    expect(page.locator("#plan-editor")).to_have_count(0)
+    daily = page.inner_text("#daily")
+    page.click("[data-tab=home]")
+    assert page.inner_text("#home-daily") == daily
+    assert balance(page) == "1216BYN"
+    days = page.evaluate("()=>{const d=new Date();return new Date(d.getFullYear(), d.getMonth()+1,0).getDate()-d.getDate()+1}")
+    assert float("".join(daily.split()).replace("BYN", "").replace(",", ".")) == (100000 // days) / 100
+    assert not errors, errors
+    page.close()
+    print("First personal budget, concurrent setup, savings, spending and daily totals passed")
+
+
 def check_access(browser):
     person = open_page(browser, 720, source="src_newsletter")
     other = open_page(browser, 720, source="src_later", first=False)
@@ -248,6 +332,7 @@ if __name__ == "__main__":
                                "--port", "4173", "--strictPort"], base, os.environ), \
          sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+        check_start(browser)
         check_personal(browser)
         check_family(browser)
         check_access(browser)

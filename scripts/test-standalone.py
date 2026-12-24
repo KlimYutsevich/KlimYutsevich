@@ -89,5 +89,24 @@ with sync_playwright() as pw:
     assert len(rows)==2 and rows[1][4:6]==["-200,00","RUB"]
     assert requests==[url,url],requests
     assert not errors,errors
+    document = (Path(__file__).resolve().parents[1] / "apps/web/dist/FinLad-start.html").read_bytes()
+    page.goto(url)
+    page.get_by_text("Пропустить", exact=True).click()
+    expect(page.locator("#balance")).to_have_text("0 ₽")
+    page.click("#setup-open")
+    page.select_option("#setup-currency","BYN")
+    page.fill("#setup-opening","1 234,50")
+    page.click("#setup-add-goal")
+    page.fill("#setup-name","Море")
+    page.fill("#setup-target","5 000")
+    page.click("#setup .primary")
+    expect(page.locator("#balance")).to_have_text("1 234,50 BYN")
+    page.reload()
+    expect(page.locator("#balance")).to_have_text("1 234,50 BYN")
+    expect(page.locator("#setup-open,#tour")).to_have_count(0)
+    page.click("#open-plan")
+    expect(page.locator(".plan-row")).to_contain_text("Море")
+    assert requests == [url] * 4, requests
+    assert not errors, errors
     browser.close()
     print("Standalone MVP checklist passed, including family plan and CSV with no external requests")

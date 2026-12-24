@@ -18,6 +18,8 @@ import {
   changeEntries,
   budgetChangeSchema,
   planChangeSchema,
+  setupSchema,
+  setupChanges,
   checkReservation,
   changePlans,
   readPlans,
@@ -58,6 +60,7 @@ const changeSchema = z.object({
   requestId: z.uuid(),
   action: z.discriminatedUnion("type", [
     budgetChangeSchema,
+    setupSchema.extend({ accountId: z.uuid() }),
     planChangeSchema,
     z.object({
       type: z.literal("add"),
@@ -223,11 +226,11 @@ async function write(
   tx: Transaction,
   spaceId: string,
   kind: Group,
-  action: Action,
+  action: Exclude<Action, { type: "setup" }>,
   actorId: string,
+  book: Awaited<ReturnType<typeof readSpace>>,
   stars?: Stars,
 ) {
-  const book = await readSpace(tx, spaceId, kind);
   if (action.type === "plan") {
     const { id, group, command } = action;
     if (group !== kind) throw new BadRequestException();
@@ -415,7 +418,43 @@ export async function mutateInside(
     return { duplicate: true, spaceId };
   }
   if (space.revision !== revision) throw new ConflictException();
-  const targetId = await write(tx, spaceId, space.kind, action, actorId, stars);
+  if (action.type === "setup" && (space.kind !== "personal" || revision !== 0))
+    throw new ConflictException();
+  const book = await readSpace(tx, spaceId, space.kind);
+  // One lock, request id and revision for the account and optional goal.
+  let targetId: string;
+  if (action.type === "setup") {
+    const { account, plan } = setupChanges(book, action);
+    targetId = await write(
+      tx,
+      spaceId,
+      space.kind,
+      account,
+      actorId,
+      book,
+      stars,
+    );
+    if (plan)
+      await write(
+        tx,
+        spaceId,
+        space.kind,
+        plan,
+        actorId,
+        { ...book, accounts: [account.account] },
+        stars,
+      );
+  } else {
+    targetId = await write(
+      tx,
+      spaceId,
+      space.kind,
+      action,
+      actorId,
+      book,
+      stars,
+    );
+  }
   await tx.mutation.create({
     data: {
       actorId,

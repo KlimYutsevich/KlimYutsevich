@@ -265,7 +265,7 @@ export function Remote({ api }: { api: Api }) {
   }
   async function write(action: Action) {
     const { group } =
-      action.type === "plan"
+      action.type === "plan" || action.type === "setup"
         ? action
         : "entry" in action
           ? action.entry
@@ -317,6 +317,7 @@ export function Remote({ api }: { api: Api }) {
       <App
         key={family?.id ?? "solo"}
         remote={book}
+        fresh={spaces.some((s) => s.kind === "personal" && s.revision === 0)}
         review={(group) => {
           const space = spaces.find((item) => item.kind === group);
           if (

@@ -174,12 +174,28 @@ footer { padding: 8px 0 var(--safe); border-top: 1px solid #e6e9f1; background: 
 .budgets [data-over=true] b { color: #bc2644 }
 .budget[data-over=true] .budget-bar span { background: #e3526e }
 #budget-editor p { overflow-wrap: anywhere; margin: 12px 0 }
-.hero-period { margin: 0 7px; height: 53px; padding-top: 21px; font-size: 13px; color: #425676 }
+.hero-period { margin: 0 7px 0 auto; font-size: 13px; color: #425676 }
 .budget-start { display: flex; align-items: center; gap: 10px; padding: 16px; width: 100%; background: white; border-radius: 18px; color: var(--blue); font-size: 15px }
 .budget-start svg:last-child { margin-left: auto; color: #78839a }
 
-#open-plan { display: flex; align-items: center; gap: 7px; padding: 0 13px; height: 34px; transform:translateY(-3px); border-radius: 20px; margin-left: auto; background: #ffffffd9; color: var(--blue); font-size: 14px }
-#open-plan span { font-size: 22px; font-weight: 400; line-height: 1 }
+#open-plan, #setup-open { display: flex; align-items: center; width: 100%; text-align: left; gap: 10px }
+#open-plan { min-height: 46px; margin: 2px 0 11px; padding: 5px 8px; color: #334e76; font-size: 15px; font-weight: 500; border-radius: 15px }
+#open-plan span:first-child { min-width: 0; overflow-wrap: anywhere }
+#home-daily { margin-left: 3px; color: #142946; font-weight: 650 }
+#open-plan span:last-child { display: flex; align-items: center; margin-left: auto; gap: 1px; min-height: 32px; border-radius: 18px; padding: 0 6px 0 12px; font-size: 14px; font-weight: 600; color: var(--blue); background: #ffffffed }
+#setup-open { background: #ffffffef; padding: 16px 13px; border-radius: 18px; color: #152038; font-size: 16px }
+#setup-open span:first-child { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; background: #e4efff; color: var(--blue); flex-shrink: 0 }
+#setup-open small { display: block; font-size: 13px; color: #526179; margin-top: 4px; font-weight: 400 }
+#setup-open > svg { margin-left: auto; flex-shrink: 0; color: #71819a }
+#setup fieldset { border: 0; padding: 0; margin: 0; min-width: 0 }
+#setup label { margin: 0 0 16px }
+#setup .helper { margin: -7px 0 14px }
+#setup-name { font-size: 17px }
+.setup-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; background: #ecf4ff; color: #365377; font-size: 14px; border-radius: 14px; padding: 14px }
+.setup-preview b { margin-left: auto; color: #174ebb; font-size: 16px; overflow-wrap: anywhere }
+#setup-add-goal { min-height: 46px; gap: 8px; margin: 6px 0 10px }
+#setup-add-goal[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+#setup [role=alert]:not(:empty) { color: #b52e47; font-size: 14px; margin-bottom: 12px }
 .planner > h2 { padding: 6px 0; margin-bottom: 14px }
 .forecast { background: linear-gradient(120deg,#eaf4ff,#d6eaff); color: #35567c; padding: 20px; border-radius: 23px; font-size: 14px; margin-bottom: 16px; overflow-wrap: anywhere }
 .forecast strong { display: block; color: #122240; font-size: 32px; margin: 8px 0 4px }

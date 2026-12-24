@@ -1,3 +1,4 @@
+import { freshDemo, loadDemo } from "./demo";
 import { Tour } from "./Tour";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -20,7 +21,8 @@ function Demo() {
   const [tour, setTour] = useState(
     () =>
       new URLSearchParams(location.search).has("tour") ||
-      document.body.hasAttribute("data-tour"),
+      document.body.hasAttribute("data-tour") ||
+      (freshDemo && loadDemo().fresh),
   );
   return (
     <>

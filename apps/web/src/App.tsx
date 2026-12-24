@@ -8,6 +8,8 @@ import { lazy, Suspense } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
   ChartPie,
+  ChevronRight,
+  Wallet,
   CalendarDays,
   List,
   ArrowDownLeft,
@@ -23,6 +25,7 @@ import type { Entry, Group, Account } from "@finlad/finance";
 import {
   groups,
   loadDemo,
+  freshDemo,
   overview,
   key,
   type Book,
@@ -31,7 +34,8 @@ import {
 import { money } from "./money";
 import { quote, dayKey, type Currency } from "@finlad/finance";
 import { Budgets } from "./Budgets";
-import { activity, monthKey, budgetProgress } from "./analytics";
+import { activity, monthKey, monthlyPlan } from "./analytics";
+import { Setup } from "./Setup";
 import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
 
@@ -145,16 +149,18 @@ function History({
     <section>
       <div className="heading">
         <h2>{full ? "Операции" : "Последние"}</h2>
-        <button
-          id="filters"
-          className="text-button"
-          aria-label="Фильтры"
-          aria-expanded={filtering}
-          onClick={() => setFiltering(!filtering)}
-        >
-          <SlidersHorizontal size={18} />
-          {filtering ? "Закрыть" : ""}
-        </button>
+        {(all.length > 0 || filtering) && (
+          <button
+            id="filters"
+            className="text-button"
+            aria-label="Фильтры"
+            aria-expanded={filtering}
+            onClick={() => setFiltering(!filtering)}
+          >
+            <SlidersHorizontal size={18} />
+            {filtering ? "Закрыть" : ""}
+          </button>
+        )}
         {rows.length > 4 && (
           <button id="more" onClick={() => setExpanded(!expanded)}>
             {expanded ? "Свернуть" : "Все (" + rows.length + ")"}
@@ -246,7 +252,7 @@ function History({
         <p className="helper">
           {filtering
             ? "По этим условиям операций нет."
-            : "Пока нет операций. Добавь первую запись."}
+            : "Нажми «+», чтобы записать первый расход или доход."}
         </p>
       )}
       <ul id="rows">
@@ -322,12 +328,14 @@ function History({
 
 export default function App({
   remote,
+  fresh,
   offer,
   assistant,
   review,
   familyMenu,
 }: {
   remote?: Book;
+  fresh?: boolean;
   review?: (group: Group) => ReviewMonth | undefined;
   assistant?: (group: Group) => Classify | undefined;
   offer?: (group: Group) => Offer | undefined;
@@ -339,6 +347,7 @@ export default function App({
       : "home",
   );
   const [group, setGroup] = useState<Group>("personal");
+  const [setup, setSetup] = useState<Account>();
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
   const { entries, accounts, labels, budgets, plans } = remote ?? demo!;
@@ -362,7 +371,7 @@ export default function App({
     group,
     entries,
     accounts,
-    !remote,
+    !remote && !freshDemo,
     plans,
   );
 
@@ -375,11 +384,12 @@ export default function App({
   const { currency, balance, income, expense } =
     statements.find((item) => item.currency === chosen[group]) ?? statements[0];
   function onSaved(next: Book, action: Action["type"]) {
-    if (!remote) setDemo({ ...next, blocked: false });
+    if (!remote) setDemo({ ...next, blocked: false, fresh: false });
     const messages = {
       budget: "Лимиты обновлены",
       plan: "План обновлён",
       account: "Счёт сохранён",
+      setup: "Бюджет настроен",
       delete: "Операция удалена",
       edit: "Изменения сохранены",
       add:
@@ -423,6 +433,22 @@ export default function App({
   }, [month]);
 
   const monthRows = activity(rows, wallets, currency, "month", month);
+  const summary = monthlyPlan(
+    wallets,
+    plans,
+    budgets,
+    group,
+    currency,
+    balance,
+    month,
+    monthRows,
+  );
+  const canSetup =
+    !masked &&
+    !blocked &&
+    group === "personal" &&
+    (remote ? fresh : demo?.fresh);
+  const daily = summary.totals.daily;
   return (
     <main>
       <Header
@@ -478,15 +504,7 @@ export default function App({
               >
                 {masked ? <EyeOff /> : <Eye />}
               </button>
-              <button
-                id="open-plan"
-                onClick={() => {
-                  setTab("plan");
-                  window.scrollTo(0, 0);
-                }}
-              >
-                План <span aria-hidden="true">›</span>
-              </button>
+              <span className="hero-period">За всё время</span>
             </div>
             <h1
               id="balance"
@@ -497,22 +515,59 @@ export default function App({
             >
               {money(balance, masked, currency)}
             </h1>
-            <p className="hero-period">За всё время</p>
-            <div className="stats">
-              <div>
-                <span className="in">
-                  <ArrowDownLeft size={14} />
+            <button
+              id="open-plan"
+              onClick={() => {
+                setTab("plan");
+                window.scrollTo(0, 0);
+              }}
+            >
+              <span>
+                На день <b id="home-daily">{money(daily, masked, currency)}</b>
+              </span>
+              <span>
+                План <ChevronRight size={17} />
+              </span>
+            </button>
+            {canSetup ? (
+              <button id="setup-open" onClick={() => setSetup(wallets[0])}>
+                <span>
+                  <Wallet size={21} />
                 </span>
-                Доходы<b id="income">{money(income, masked, currency)}</b>
-              </div>
-              <div>
-                <span className="out">
-                  <ArrowUpRight size={14} />
+                <span>
+                  Настроить бюджет<small>Валюта, остаток и цель</small>
                 </span>
-                Расходы<b id="expense">{money(expense, masked, currency)}</b>
+                <ChevronRight size={18} />
+              </button>
+            ) : (
+              <div className="stats">
+                <div>
+                  <span className="in">
+                    <ArrowDownLeft size={14} />
+                  </span>
+                  Доходы<b id="income">{money(income, masked, currency)}</b>
+                </div>
+                <div>
+                  <span className="out">
+                    <ArrowUpRight size={14} />
+                  </span>
+                  Расходы<b id="expense">{money(expense, masked, currency)}</b>
+                </div>
               </div>
-            </div>
+            )}
           </section>
+          {setup && (
+            <Setup
+              account={setup}
+              today={month}
+              close={() => setSetup(undefined)}
+              onSaved={(book, selected) => {
+                setSetup(undefined);
+                setChosen((prev) => ({ ...prev, personal: selected }));
+                onSaved(book, "setup");
+              }}
+            />
+          )}
           {!remote ? (
             <p id="notice">
               {blocked
@@ -531,6 +586,7 @@ export default function App({
           />
           <Accounts
             key={"accounts-" + group}
+            preferred={currency}
             group={group}
             wallets={wallets}
             masked={masked}
@@ -552,16 +608,11 @@ export default function App({
             offer={offer?.(group)}
             group={group}
             currency={currency}
-            wallets={wallets}
+            summary={summary}
             balance={balance}
             masked={masked}
             blocked={blocked}
             onSaved={(book) => onSaved(book, "plan")}
-            limitLeft={
-              budgetProgress(budgets, group, currency, month, monthRows).find(
-                (item) => !item.budget.category,
-              )?.left ?? null
-            }
           />
         </Suspense>
       ) : tab === "home" || tab === "history" ? (
