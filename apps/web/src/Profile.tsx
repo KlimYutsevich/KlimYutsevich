@@ -1,6 +1,7 @@
 import { useState, useRef, lazy, Suspense } from "react";
 import {
   Settings,
+  CirclePlay,
   ChevronRight,
   ChevronLeft,
   Bell,
@@ -50,6 +51,7 @@ const profileSchema = z.object({
 type SettingsData = z.infer<typeof profileSchema>;
 type Space = { id: string; revision: number };
 type Props = {
+  replay: () => void;
   request: Request;
   personal: Space & {
     access?: {
@@ -343,7 +345,13 @@ function DeleteAccount({
   );
 }
 
-export function Profile({ request, personal, family, onDeleted }: Props) {
+export function Profile({
+  replay,
+  request,
+  personal,
+  family,
+  onDeleted,
+}: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<SettingsData>();
   const [page, setPage] = useState<keyof typeof titles>("main");
@@ -449,6 +457,17 @@ export function Profile({ request, personal, family, onDeleted }: Props) {
         {data && page === "main" && (
           <>
             <div className="pref-list">
+              <button
+                onClick={() => {
+                  ref.current?.close();
+                  replay();
+                }}
+              >
+                <CirclePlay />
+                Как пользоваться
+                <span />
+                <ChevronRight />
+              </button>
               <button onClick={() => go("reminders")}>
                 <Bell />
                 Напоминания

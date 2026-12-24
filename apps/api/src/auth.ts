@@ -49,14 +49,15 @@ export function digest(value: string) {
 export async function login(db: Database, id: string, source?: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + 3600_000);
-  await db.$transaction(async (tx) => {
+  const tour = await db.$transaction(async (tx) => {
     const person = await ensurePerson(tx, id, source);
     await tx.session.deleteMany({ where: { expires: { lte: new Date() } } });
     await tx.session.create({
       data: { digest: digest(token), personId: person.id, expires },
     });
+    return !person.tourDone;
   });
-  return { token, expires };
+  return { token, expires, tour };
 }
 
 export async function authenticate(db: Database, header?: string) {

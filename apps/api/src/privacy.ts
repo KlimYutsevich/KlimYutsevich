@@ -104,6 +104,7 @@ export async function erase(db: Database, personId: string, body: unknown) {
             deletedAt: new Date(),
             lastActive: null,
             registered: null,
+            tourDone: false,
             source: "legacy",
             channel: "unknown",
             referrerId: null,

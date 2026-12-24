@@ -1,3 +1,4 @@
+import { Tour } from "./Tour";
 import { accessSchema, receiptList } from "./Plus";
 import { Profile } from "./Profile";
 import { useCallback, useState, useEffect } from "react";
@@ -81,6 +82,7 @@ export function parseSnapshot(data: unknown) {
 }
 
 export class Api {
+  tour = false;
   private token = "";
   private opening?: Promise<void>;
   constructor(private initData: string) {}
@@ -102,7 +104,11 @@ export class Api {
   async open() {
     if (!this.initData) throw new ApiError(401);
     const result = await this.request("session", { initData: this.initData });
-    this.token = z.object({ token: z.string().min(1) }).parse(result).token;
+    const session = z
+      .object({ token: z.string().min(1), tour: z.boolean().default(false) })
+      .parse(result);
+    this.token = session.token;
+    this.tour = session.tour;
     this.initData = "";
   }
   forget() {
@@ -148,6 +154,7 @@ export class Api {
 
 export function Remote({ api }: { api: Api }) {
   const client = useQueryClient();
+  const [tour, setTour] = useState<boolean>();
   const [ended, setEnded] = useState(false);
   const request = useCallback(
     (path: string, body?: unknown) => api.request(path, body),
@@ -290,6 +297,23 @@ export function Remote({ api }: { api: Api }) {
   }
   return (
     <SaveContext.Provider value={write}>
+      {(tour ??
+        (api.tour &&
+          new URLSearchParams(location.search).get("view") !== "plan")) && (
+        <Tour
+          finish={() => {
+            setTour(false);
+            if (api.tour)
+              void request("tour/finish", {})
+                .then(() => {
+                  api.tour = false;
+                })
+                .catch(() => {
+                  /* Let the user continue offline and offer the guide on the next login. */
+                });
+          }}
+        />
+      )}
       <App
         key={family?.id ?? "solo"}
         remote={book}
@@ -351,6 +375,7 @@ export function Remote({ api }: { api: Api }) {
           <>
             <FamilyPanel family={family} send={send} />
             <Profile
+              replay={() => setTour(true)}
               request={request}
               personal={spaces.find((s) => s.kind === "personal")!}
               family={

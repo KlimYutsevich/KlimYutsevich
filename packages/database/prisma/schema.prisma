@@ -20,6 +20,7 @@ enum Role {
 }
 
 model Person {
+  tourDone Boolean @default(false)
   registered DateTime? @db.Timestamptz
   lastActive DateTime? @db.Timestamptz
   deletedAt DateTime? @db.Timestamptz

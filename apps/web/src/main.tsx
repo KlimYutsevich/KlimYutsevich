@@ -1,4 +1,5 @@
-import { StrictMode } from "react";
+import { Tour } from "./Tour";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
@@ -15,11 +16,24 @@ if (api) {
   sdk.onload = startTelegram;
   document.head.append(sdk);
 }
+function Demo() {
+  const [tour, setTour] = useState(
+    () =>
+      new URLSearchParams(location.search).has("tour") ||
+      document.body.hasAttribute("data-tour"),
+  );
+  return (
+    <>
+      {tour && <Tour finish={() => setTour(false)} />}
+      <App />
+    </>
+  );
+}
 const client = new QueryClient();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      {api ? <Remote api={api} /> : <App />}
+      {api ? <Remote api={api} /> : <Demo />}
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -40,7 +40,7 @@ def process(directory, command, url, env):
         proc.wait(timeout=10)
 
 
-def open_page(browser, actor, expired=False, source=None):
+def open_page(browser, actor, expired=False, source=None, first=True):
     data = {"auth_date": str(int(time.time()) - (600 if expired else 0)),
             "user": json.dumps({"id": actor})}
     if source:
@@ -54,6 +54,12 @@ def open_page(browser, actor, expired=False, source=None):
     page.route("https://telegram.org/**", lambda route: route.fulfill(status=200, body=""))
     page.add_init_script("location.hash=" + json.dumps(fragment))
     page.goto(base)
+    if not expired:
+        page.wait_for_selector("#tour[open], #balance")
+        if first:
+            with page.expect_response("**/api/tour/finish") as response:
+                page.get_by_text("Пропустить", exact=True).click()
+            assert response.value.ok
     return page
 
 
@@ -76,6 +82,14 @@ def check_personal(browser):
     assert page.evaluate("localStorage.length") == 0
     page.reload()
     assert balance(page) == "−27,56₽"
+    expect(page.locator("#tour")).to_have_count(0)
+    page.click("#settings")
+    page.get_by_text("Как пользоваться").click()
+    expect(page.locator("#tour")).to_be_visible()
+    page.click("#tour .primary")
+    page.click("#tour .primary")
+    page.get_by_text("Начать пользоваться").click()
+    assert balance(page) == "−27,56₽"
     other = open_page(browser, 602)
     assert balance(other) == "0₽"
     page.click(".edit-row")
@@ -93,7 +107,8 @@ def check_personal(browser):
 
 def check_access(browser):
     person = open_page(browser, 720, source="src_newsletter")
-    other = open_page(browser, 720, source="src_later")
+    other = open_page(browser, 720, source="src_later", first=False)
+    expect(other.locator("#tour")).to_have_count(0)
     owner = open_page(browser, 721)
     assert balance(other) == "0₽"
     person.click("#settings")

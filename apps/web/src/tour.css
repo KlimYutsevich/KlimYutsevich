@@ -1,0 +1,51 @@
+#tour { inset:0; width:100%; max-width:none; height:100dvh; max-height:none; margin:0; padding:0; border-radius:0; background:#f5f6fa; overscroll-behavior:contain }
+body:has(#tour[open]) { overflow:hidden }
+.tour-body { width:min(100%,480px); margin:auto; min-height:100%; padding:calc(16px + var(--top)) 22px calc(13px + var(--safe)); display:flex; flex-direction:column; gap:12px }
+.tour-progress,.tour-actions,.tour-controls,.tour-line,.tour-confirm,.tour-avatars { display:flex; gap:8px; align-items:center }
+.tour-progress > div { background:#dee5f2; height:4px; flex:1; border-radius:8px; overflow:hidden }
+.tour-progress span { display:block; height:100%; background:var(--blue); transform-origin:left; transform:scaleX(0) }
+.tour-progress .done span { transform:scaleX(1) }
+.tour-progress .current span { animation:tour-clock 6s linear forwards }
+.tour-controls strong { color:var(--blue); margin-right:auto }
+.tour-controls button { display:grid; place-items:center; min-height:44px; min-width:44px; font-size:14px; color:#485b78 }
+.tour-scene { position:relative; flex:1; min-height:220px; display:grid; place-items:center; isolation:isolate; background:radial-gradient(ellipse closest-side,#c9ddff 15%,#e0eaff 68%,transparent 100%) }
+.tour-scene:before { content:""; position:absolute; width:78%; aspect-ratio:1; max-width:32dvh; border-radius:50%; box-shadow:0 0 0 1px #cddffc,0 0 0 22px #ffffff45,0 0 0 23px #dce7fe; z-index:-1 }
+.tour-slip { grid-area:1/1; width:min(89%,300px); border-radius:24px; padding:20px; box-shadow:0 20px 46px #2c5dad22,0 4px 14px #284f9020; background:white; animation:tour-rise .55s both }
+.tour-line { font-weight:600 }
+.tour-line svg { color:#b46020 }
+.tour-line b { margin-left:auto }
+.tour-field { margin:18px 0 12px; border-radius:12px; padding:13px; background:#f2f5fc }
+.tour-field span { display:block; white-space:nowrap; overflow:hidden; width:8ch; animation:tour-type 1.2s steps(8) .8s both }
+.tour-confirm { color:#087955; font-size:14px; font-weight:600; animation:tour-rise .45s 2.2s both }
+.tour-plus { grid-area:1/1; transform:translate(95px,76px); display:grid; place-items:center; color:white; background:var(--blue); width:56px; height:56px; border-radius:50%; box-shadow:0 6px 20px #185bea4d; animation:tour-tap .6s .35s }
+.tour-plan { color:white; background:linear-gradient(130deg,#1041b3,#2972ff) }
+.tour-plan strong { display:block; font-size:34px; margin:4px 0 }
+.tour-bars { display:flex; gap:6px; height:44px; align-items:end; margin:15px 0 }
+.tour-bars div { flex:1; border-radius:5px; background:#ffffff75; transform-origin:bottom; animation:tour-grow .65s both }
+.tour-bars div:last-child { background:#b5f6eb }
+.tour-personal,.tour-family { display:flex; align-items:center; gap:10px; font-weight:600 }
+.tour-personal { margin-bottom:84px; color:#526179 }
+.tour-family { margin-top:76px; background:var(--blue); color:white; animation-delay:.65s }
+.tour-avatars { margin-left:auto; gap:0 }
+.tour-avatars span { display:grid; place-items:center; width:32px; height:32px; border:2px solid var(--blue); background:#e2edff; color:#1648ac; margin-left:-6px; border-radius:50%; font-size:13px; animation:tour-rise .45s 1.4s both }
+.tour-avatars span:nth-child(2) { background:#c7f7e9; animation-delay:1.9s }
+.tour-copy { min-height:172px; text-align:center; margin:8px 0 }
+.tour-copy small { color:#185bea; font-weight:600 }
+.tour-copy h2 { font-size:clamp(23px,6.7vw,30px); letter-spacing:-.9px; margin:10px 0 }
+.tour-copy p { color:#4c5f7c; line-height:1.48; max-width:360px; margin:auto }
+.tour-actions .primary { flex:1; font-size:15px }
+.tour-actions button:not(.primary) { background:white; width:50px; height:52px; display:grid; place-items:center }
+#tour[data-paused=true] .tour-progress span { animation-play-state:paused }
+#tour[data-paused=true] .tour-scene * { animation:none }
+@keyframes tour-clock { to { transform:scaleX(1) } }
+@keyframes tour-grow { from { transform:scaleY(0) } }
+@keyframes tour-type { from { width:0 } }
+@keyframes tour-tap { 50% { scale:.86 } }
+@keyframes tour-rise { from { opacity:0; transform:translateY(16px) } }
+@media(prefers-reduced-motion:reduce) { #tour .tour-scene * { animation:none } }
+@media(max-height:650px) {
+.tour-body { gap:5px; padding-inline:16px }
+.tour-copy { min-height:145px }
+.tour-copy p { font-size:15px }
+.tour-scene { min-height:200px }
+}

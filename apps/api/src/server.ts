@@ -103,6 +103,16 @@ export async function createServer(
       );
     }
 
+    @Post("tour/finish")
+    async finishTour(@Headers("authorization") header: string) {
+      const { personId } = await authenticate(db, header);
+      await db.person.updateMany({
+        where: { id: personId, deletedAt: null, tourDone: false },
+        data: { tourDone: true },
+      });
+      return { ok: true };
+    }
+
     @Get("profile")
     async preferences(@Headers("authorization") header: string) {
       return profile(
