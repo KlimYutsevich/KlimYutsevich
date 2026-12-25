@@ -9,6 +9,11 @@ declare global {
         isVersionAtLeast?: (version: string) => boolean;
         isFullscreen?: boolean;
         requestFullscreen?: () => void;
+        platform?: string;
+        checkHomeScreenStatus?: (callback: (status: string) => void) => void;
+        addToHomeScreen?: () => void;
+        onEvent?: (event: "homeScreenAdded", callback: () => void) => void;
+        offEvent?: (event: "homeScreenAdded", callback: () => void) => void;
         setHeaderColor?: (color: string) => void;
         setBackgroundColor?: (color: string) => void;
         setBottomBarColor?: (color: string) => void;
@@ -49,6 +54,7 @@ export function haptic(kind: Feedback) {
 export function startTelegram() {
   const app = window.Telegram?.WebApp;
   if (!app) return;
+  window.dispatchEvent(new Event("finlad:bridge"));
   const background = "#f5f6fa";
   safely(() => app.ready());
   safely(() => app.expand());

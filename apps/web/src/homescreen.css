@@ -1,0 +1,34 @@
+.install-hint { display:flex; background:linear-gradient(112deg,#eef3ff,#fff 68%); border-radius:19px; margin:0 0 14px; align-items:center }
+.install-info { min-width:0; flex:1; display:flex; gap:13px; align-items:center; text-align:left; font-size:15px; padding:11px 0 11px 14px; line-height:1.26 }
+.install-info small { display:flex; gap:3px; align-items:center; color:var(--blue); font-size:13px; font-weight:500; margin-top:5px }
+.install-hint > button:last-child { flex:none; width:42px; min-height:44px; color:#61738e; display:grid; place-items:center }
+.install-guide { text-align:center; background:radial-gradient(ellipse at 50% 20%,#c9e2ff,#f3f6ff 49%,white 75%); padding:24px 18px; border-radius:25px }
+.install-guide h2 { font-size:clamp(20px,5.5vw,25px); letter-spacing:-.7px }
+.install-guide p { color:#415575; line-height:1.5; font-size:15px; margin:12px auto; max-width:32ch }
+.install-guide .primary { margin-top:18px; height:auto; min-height:54px }
+.phone-scene { flex:none; display:grid; place-items:center; width:9.6em; height:12em; font-size:18px; margin:0 auto 15px; position:relative }
+.phone-scene::before { content:""; position:absolute; width:100%; aspect-ratio:1; border-radius:50%; box-shadow:0 0 0 1px #ffffffcc,0 0 0 1em #ffffff40,0 0 0 2em #ffffff33 }
+.install-info .phone-scene { font-size:5.7px; margin:0 }
+.install-info .phone-scene::before { box-shadow:none; background:#d6e6ff }
+.phone-body { display:flex; flex-direction:column; position:relative; width:6.7em; height:11.2em; background:linear-gradient(158deg,#ecf8ff 26%,#abd5ff 54%,#6593fa 55%,#3868e8 82%); border:.26em solid #173559; border-radius:1.45em; box-shadow:0 .45em 1.15em #265caa36; animation:device-in .55s cubic-bezier(.15,.83,.3,1) both }
+.phone-body::before { content:""; width:1.9em; height:.34em; background:#173559; border-radius:8px; margin:.31em auto .75em }
+.phone-grid,.phone-dock { display:grid; grid-template-columns:repeat(3,1.4em); justify-content:center; gap:.4em }
+.phone-dock { background:#ffffff66; border-radius:.8em; margin:auto .3em .4em; padding:.3em 0 }
+.phone-grid > span,.phone-dock span,.phone-icon { display:block; width:1.4em; height:1.4em; border-radius:.42em; background:#fff }
+.phone-grid > span:first-child,.phone-dock span:nth-child(3) { background:#ffbe61 }
+.phone-grid > span:nth-child(3) { background:#9f95ff }
+.phone-grid > span:nth-child(5),.phone-dock span:first-child { background:#49c9a5 }
+.phone-icon { position:relative; animation:icon-land 2.5s cubic-bezier(.32,.08,.23,1) .25s 2 both; box-shadow:0 .18em .35em #1648b226 }
+.phone-icon svg { width:100%; height:100%; display:block }
+.phone-tick { position:absolute; top:-.4em; right:-.4em; width:.9em; height:.9em; border-radius:50%; background:#09865f; color:white; box-shadow:0 0 0 .1em white; padding:.1em; animation:icon-tick 2.5s ease .25s 2 both }
+@keyframes device-in { from { opacity:0; transform:translateY(.8em) rotate(-6deg) } }
+@keyframes icon-land {
+  0% { opacity:0; transform:translate(-1.6em,2.4em) scale(1.6) }
+  20%,35% { opacity:1; transform:translate(-1.6em,2.1em) scale(2.2) }
+  62% { transform:translateY(-.1em) scale(.93) }
+  72%,100% { transform:none }
+}
+@keyframes icon-tick { 0%,64% { transform:scale(0) } 76% { transform:scale(1.3) } 85%,100% { transform:none } }
+@media (prefers-reduced-motion:reduce) {
+  .phone-body,.phone-icon,.phone-tick { animation:none }
+}

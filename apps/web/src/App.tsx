@@ -10,6 +10,7 @@ import {
   ChartPie,
   Ellipsis,
   ShoppingBasket,
+  Smartphone,
   Star,
   ChevronLeft,
   Sparkles,
@@ -40,6 +41,7 @@ import { money } from "./money";
 import { quote, dayKey, finished, type Currency } from "@finlad/finance";
 import { Budgets } from "./Budgets";
 import { activity, monthKey, monthlyPlan } from "./analytics";
+import { InstallGuide, InstallHint, useHomeScreen } from "./HomeScreen";
 import { Setup } from "./Setup";
 import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
@@ -334,6 +336,7 @@ function History({
 
 export default function App({
   remote,
+  tourVisible,
   fresh,
   offer,
   assistant,
@@ -341,6 +344,7 @@ export default function App({
   familyMenu,
 }: {
   remote?: Book;
+  tourVisible: boolean;
   fresh?: boolean;
   review?: (group: Group) => ReviewMonth | undefined;
   assistant?: (group: Group) => Classify | undefined;
@@ -351,7 +355,10 @@ export default function App({
     const view = remote && new URLSearchParams(location.search).get("view");
     return view === "plan" || view === "plus" ? view : "home";
   });
-  const inMore = ["shopping", "plus", "calendar", "more"].includes(tab);
+  const inMore = ["shopping", "plus", "calendar", "more", "install"].includes(
+    tab,
+  );
+  const home = useHomeScreen(!!remote);
   function openTab(value: string) {
     setTab(value);
     window.scrollTo(0, 0);
@@ -473,7 +480,7 @@ export default function App({
         demo={!remote}
         earned={entries.length > 0}
       />
-      {hasFamily && tab !== "plus" && (
+      {hasFamily && tab !== "plus" && tab !== "install" && (
         <nav aria-label="Бюджет" className="switch">
           {(["personal", "family"] as const).map((value) => (
             <button
@@ -500,7 +507,7 @@ export default function App({
           ))}
         </div>
       )}
-      {tab !== "home" && (
+      {tab !== "home" && tab !== "install" && (
         <button
           className="visibility"
           aria-label={masked ? "Показать суммы" : "Скрыть суммы"}
@@ -594,6 +601,11 @@ export default function App({
           ) : (
             <div className="spacer" />
           )}
+          {!tourVisible &&
+            !home.dismissed &&
+            (home.available || (!remote && freshDemo && demo?.fresh)) && (
+              <InstallHint home={home} show={() => openTab("install")} />
+            )}
           <Budgets
             {...budgetProps}
             extra={
@@ -669,6 +681,26 @@ export default function App({
             </button>
           </div>
           <div>
+            <button
+              data-tab="install"
+              onClick={() => {
+                home.hide();
+                openTab("install");
+              }}
+            >
+              <span className="more-icon">
+                <Smartphone size={21} />
+              </span>
+              <span>
+                На экран «Домой»
+                <small>
+                  {home.status === "added"
+                    ? "Значок добавлен"
+                    : "Быстрый запуск FinLad"}
+                </small>
+              </span>
+              <ChevronRight size={17} />
+            </button>
             <button data-tab="plus" onClick={() => openTab("plus")}>
               <span className="more-icon">
                 <Star size={21} />
@@ -693,16 +725,18 @@ export default function App({
             </button>
           </div>
         </section>
+      ) : tab === "install" ? (
+        <InstallGuide home={home} />
       ) : hidden ? (
         <p className="helper">Чтобы открыть раздел, включи показ сумм.</p>
       ) : tab === "shopping" ? (
-          <Shopping
-            key={group}
-            group={group}
-            items={list}
-            blocked={blocked}
-            onSaved={(next) => onSaved(next, "shopping")}
-          />
+        <Shopping
+          key={group}
+          group={group}
+          items={list}
+          blocked={blocked}
+          onSaved={(next) => onSaved(next, "shopping")}
+        />
       ) : tab === "plus" ? (
         <section>
           <h2>Личная подписка</h2>
@@ -796,7 +830,7 @@ export default function App({
                 className="primary"
                 aria-label={
                   tab === "shopping"
-                    ? "Добавить товар"
+                    ? "Перейти к вводу товара"
                     : tab === "plan"
                       ? "Добавить в план"
                       : "Добавить операцию"

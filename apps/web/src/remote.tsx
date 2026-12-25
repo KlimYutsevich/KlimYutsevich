@@ -301,13 +301,15 @@ export function Remote({ api }: { api: Api }) {
     const result = await query.refetch({ throwOnError: true });
     return result.data!.book;
   }
+  const tourVisible =
+    tour ??
+    (api.tour &&
+      !["plan", "plus"].includes(
+        new URLSearchParams(location.search).get("view") ?? "",
+      ));
   return (
     <SaveContext.Provider value={write}>
-      {(tour ??
-        (api.tour &&
-          !["plan", "plus"].includes(
-            new URLSearchParams(location.search).get("view") ?? "",
-          ))) && (
+      {tourVisible && (
         <Tour
           finish={() => {
             setTour(false);
@@ -325,6 +327,7 @@ export function Remote({ api }: { api: Api }) {
       <App
         key={family?.id ?? "solo"}
         remote={book}
+        tourVisible={tourVisible}
         fresh={spaces.some((s) => s.kind === "personal" && s.revision === 0)}
         review={(group) => {
           const space = spaces.find((item) => item.kind === group);

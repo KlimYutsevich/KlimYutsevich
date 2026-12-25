@@ -27,7 +27,7 @@ function Demo() {
   return (
     <>
       {tour && <Tour finish={() => setTour(false)} />}
-      <App />
+      <App tourVisible={tour} />
     </>
   );
 }
