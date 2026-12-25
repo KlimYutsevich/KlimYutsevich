@@ -3,11 +3,16 @@ import { categoryIcon, Tile } from "./Appearance";
 import { haptic } from "./telegram";
 import { downloadHistory } from "./export";
 import type { Classify } from "./QuickEntry";
-import type { Offer } from "./Plus";
+import { PlusPanel, type Offer } from "./Plus";
 import { lazy, Suspense } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
   ChartPie,
+  Ellipsis,
+  ShoppingBasket,
+  Star,
+  ChevronLeft,
+  Sparkles,
   ChevronRight,
   Wallet,
   CalendarDays,
@@ -32,13 +37,14 @@ import {
   type Action,
 } from "./demo";
 import { money } from "./money";
-import { quote, dayKey, type Currency } from "@finlad/finance";
+import { quote, dayKey, finished, type Currency } from "@finlad/finance";
 import { Budgets } from "./Budgets";
 import { activity, monthKey, monthlyPlan } from "./analytics";
 import { Setup } from "./Setup";
 import { Accounts } from "./Accounts";
 import { Editor } from "./Editor";
 
+import { Shopping } from "./Shopping";
 const Planner = lazy(() =>
   import("./Planner").then((m) => ({ default: m.Planner })),
 );
@@ -341,16 +347,21 @@ export default function App({
   offer?: (group: Group) => Offer | undefined;
   familyMenu?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState(() =>
-    remote && new URLSearchParams(location.search).get("view") === "plan"
-      ? "plan"
-      : "home",
-  );
+  const [tab, setTab] = useState<string>(() => {
+    const view = remote && new URLSearchParams(location.search).get("view");
+    return view === "plan" || view === "plus" ? view : "home";
+  });
+  const inMore = ["shopping", "plus", "calendar", "more"].includes(tab);
+  function openTab(value: string) {
+    setTab(value);
+    window.scrollTo(0, 0);
+  }
   const [group, setGroup] = useState<Group>("personal");
   const [setup, setSetup] = useState<Account>();
   const [masked, setMasked] = useState(false);
   const [demo, setDemo] = useState(() => (remote ? null : loadDemo()));
-  const { entries, accounts, labels, budgets, plans } = remote ?? demo!;
+  const { entries, accounts, labels, budgets, plans, shopping } =
+    remote ?? demo!;
   const blocked = demo?.blocked ?? false;
   const hasFamily = accounts.some((a) => a.group === "family");
   const [toast, setToast] = useState("");
@@ -384,7 +395,9 @@ export default function App({
   const { currency, balance, income, expense } =
     statements.find((item) => item.currency === chosen[group]) ?? statements[0];
   function onSaved(next: Book, action: Action["type"]) {
-    if (!remote) setDemo({ ...next, blocked: false, fresh: false });
+    if (!remote)
+      setDemo({ ...next, blocked: false, fresh: !!next.unconfigured });
+    if (action === "shopping") return;
     const messages = {
       budget: "Лимиты обновлены",
       plan: "План обновлён",
@@ -449,6 +462,10 @@ export default function App({
     group === "personal" &&
     (remote ? fresh : demo?.fresh);
   const daily = summary.totals.daily;
+  const personalOffer = offer?.("personal");
+  const list = shopping[group];
+  const left = list.filter((i) => !i.done).length;
+  const hidden = masked && (tab === "shopping" || tab === "plus");
   return (
     <main>
       <Header
@@ -456,7 +473,7 @@ export default function App({
         demo={!remote}
         earned={entries.length > 0}
       />
-      {hasFamily && (
+      {hasFamily && tab !== "plus" && (
         <nav aria-label="Бюджет" className="switch">
           {(["personal", "family"] as const).map((value) => (
             <button
@@ -470,7 +487,7 @@ export default function App({
           ))}
         </nav>
       )}
-      {statements.length > 1 && (
+      {statements.length > 1 && (!inMore || tab === "calendar") && (
         <div className="currencies" role="group" aria-label="Валюта итогов">
           {statements.map((item) => (
             <button
@@ -579,6 +596,17 @@ export default function App({
           )}
           <Budgets
             {...budgetProps}
+            extra={
+              <button
+                type="button"
+                className="home-ai"
+                aria-label="ИИ-помощник"
+                onClick={() => setToast("ИИ-помощник в разработке")}
+              >
+                <Sparkles size={17} />
+                ИИ
+              </button>
+            }
             compact
             key={group + currency + monthKey(month)}
             date={month}
@@ -599,7 +627,110 @@ export default function App({
           />
         </>
       )}
-      {tab === "plan" ? (
+      {inMore && tab !== "more" && (
+        <button
+          className="text-button back-more"
+          onClick={() => openTab("more")}
+        >
+          <ChevronLeft size={18} />
+          Ещё
+        </button>
+      )}
+      {tab === "more" ? (
+        <section className="more-menu">
+          <h2>Ещё</h2>
+          <div>
+            <button data-tab="shopping" onClick={() => openTab("shopping")}>
+              <span className="more-icon">
+                <ShoppingBasket size={21} />
+              </span>
+              <span>
+                Список покупок
+                <small>
+                  {masked
+                    ? "Список скрыт"
+                    : !list.length
+                      ? groups[group].name
+                      : left
+                        ? "Осталось взять " + left
+                        : "Всё в корзине"}
+                </small>
+              </span>
+              <ChevronRight size={17} />
+            </button>
+            <button data-tab="calendar" onClick={() => openTab("calendar")}>
+              <span className="more-icon">
+                <CalendarDays size={21} />
+              </span>
+              <span>
+                Календарь<small>Операции по дням</small>
+              </span>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+          <div>
+            <button data-tab="plus" onClick={() => openTab("plus")}>
+              <span className="more-icon">
+                <Star size={21} />
+              </span>
+              <span>
+                FinLad Plus
+                <small>
+                  {!personalOffer
+                    ? "О подписке"
+                    : masked
+                      ? "Личный тариф"
+                      : personalOffer.test
+                        ? "Тестовый режим"
+                        : personalOffer.plus
+                          ? "Активна"
+                          : personalOffer.pending
+                            ? "Ожидаем оплату"
+                            : personalOffer.price + " ⭐ за 30 дней"}
+                </small>
+              </span>
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </section>
+      ) : hidden ? (
+        <p className="helper">Чтобы открыть раздел, включи показ сумм.</p>
+      ) : tab === "shopping" ? (
+          <Shopping
+            key={group}
+            group={group}
+            items={list}
+            blocked={blocked}
+            onSaved={(next) => onSaved(next, "shopping")}
+          />
+      ) : tab === "plus" ? (
+        <section>
+          <h2>Личная подписка</h2>
+          {personalOffer ? (
+            <PlusPanel
+              expanded
+              offer={personalOffer}
+              used={
+                plans.filter((p) => p.group === "personal" && !finished(p))
+                  .length
+              }
+            />
+          ) : (
+            <div className="plus-off">
+              <Star size={22} /> <h3>FinLad Plus</h3>
+              <p>
+                Больше места для целей, долгов, кредитов и подписок. Доступ
+                действует и для семьи владельца бюджета.
+              </p>
+              <p>
+                {remote
+                  ? "Оплата пока недоступна."
+                  : "Покупка доступна только в Telegram при подключённой оплате Stars."}
+              </p>
+            </div>
+          )}
+        </section>
+      ) : tab === "plan" ? (
         <Suspense fallback={<p role="status">Открываем план…</p>}>
           <Planner
             key={group + currency}
@@ -656,7 +787,7 @@ export default function App({
               ["history", "История", List],
               ["add", "Добавить", Plus],
               ["analytics", "Аналитика", ChartPie],
-              ["calendar", "Календарь", CalendarDays],
+              ["more", "Ещё", Ellipsis],
             ] as const
           ).map(([id, label, Icon]) =>
             id === "add" ? (
@@ -664,14 +795,22 @@ export default function App({
                 key="add"
                 className="primary"
                 aria-label={
-                  tab === "plan" ? "Добавить в план" : "Добавить операцию"
+                  tab === "shopping"
+                    ? "Добавить товар"
+                    : tab === "plan"
+                      ? "Добавить в план"
+                      : "Добавить операцию"
                 }
                 id="add"
-                disabled={blocked || (tab === "plan" && masked)}
+                disabled={
+                  blocked || ((tab === "plan" || tab === "shopping") && masked)
+                }
                 onClick={() =>
-                  tab === "plan"
-                    ? document.getElementById("new-plan")?.click()
-                    : setEditing(null)
+                  tab === "shopping"
+                    ? document.getElementById("shop-name")?.focus()
+                    : tab === "plan"
+                      ? document.getElementById("new-plan")?.click()
+                      : setEditing(null)
                 }
               >
                 <Plus size={26} />
@@ -680,11 +819,10 @@ export default function App({
               <button
                 key={id}
                 data-tab={id}
-                aria-current={tab === id ? "page" : undefined}
-                onClick={() => {
-                  setTab(id);
-                  window.scrollTo(0, 0);
-                }}
+                aria-current={
+                  tab === id || (id === "more" && inMore) ? "page" : undefined
+                }
+                onClick={() => openTab(id)}
               >
                 <Icon size={21} />
                 {label}

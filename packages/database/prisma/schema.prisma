@@ -60,6 +60,7 @@ model Session {
 }
 
 model Space {
+  shopping Json @default("[]")
   inviteHash String? @unique
   inviteUntil DateTime? @db.Timestamptz
   id String @id @default(uuid()) @db.Uuid

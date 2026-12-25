@@ -34,6 +34,7 @@ type PeriodProps = BudgetProps & {
   date: Date;
   monthRows: Rows;
   compact?: boolean;
+  extra?: React.ReactNode;
 };
 
 function statusText(left: number, currency: Currency) {
@@ -78,19 +79,26 @@ export function Budgets(props: PeriodProps) {
   return (
     <section className="budgets" aria-label="Лимиты расходов">
       {!items.length ? (
-        <button
-          id="new-budget"
-          className="budget-start"
-          disabled={blocked || masked}
-          onClick={() => setSelected(null)}
-        >
-          <Gauge size={20} /> Задать лимит на{" "}
-          {date.toLocaleDateString("ru", { month: "long" })}
-          <ChevronRight size={16} />
-        </button>
+        <div className="budget-call">
+          <button
+            id="new-budget"
+            className="budget-start"
+            disabled={blocked || masked}
+            onClick={() => setSelected(null)}
+          >
+            <Gauge size={20} />{" "}
+            {compact
+              ? "Задать лимит"
+              : "Задать лимит на " +
+                date.toLocaleDateString("ru", { month: "long" })}
+            <ChevronRight size={16} />
+          </button>
+          {props.extra}
+        </div>
       ) : (
         <div className="heading">
           <h2>{title}</h2>
+          {props.extra}
           {!!options.length && (
             <button
               className="text-button"
@@ -98,7 +106,12 @@ export function Budgets(props: PeriodProps) {
               disabled={blocked || masked}
               onClick={() => setSelected(null)}
             >
-              <Plus size={16} /> Добавить
+              <Plus size={16} />{" "}
+              {compact ? (
+                <span className="sr-only">Добавить лимит</span>
+              ) : (
+                "Добавить"
+              )}
             </button>
           )}
         </div>

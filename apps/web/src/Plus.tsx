@@ -41,7 +41,15 @@ function date(value: string) {
     year: "numeric",
   });
 }
-export function PlusPanel({ offer, used }: { offer: Offer; used: number }) {
+export function PlusPanel({
+  offer,
+  used,
+  expanded,
+}: {
+  offer: Offer;
+  used: number;
+  expanded?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
   const [consent, setConsent] = useState("");
@@ -85,7 +93,7 @@ export function PlusPanel({ offer, used }: { offer: Offer; used: number }) {
     ? "Возобновить продление"
     : "Отключить продление";
   return (
-    <details className="plus-panel" id="plus-panel">
+    <details className="plus-panel" id="plus-panel" open={expanded}>
       <summary>
         <span className="plus-star">
           <Sparkles size={17} />

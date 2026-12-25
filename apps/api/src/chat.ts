@@ -238,7 +238,7 @@ export async function chatReply(
     .replace(/\s+/gu, " ");
   const lower = text.toLowerCase();
   const telegramId = String(m.from.id);
-  function reply(text: string, code?: string, open = false) {
+  function reply(text: string, code?: string, open: boolean | "plus" = false) {
     const reply_markup = code
       ? {
           keyboard: [[{ text: "Записать " + code }, { text: "Отмена" }]],
@@ -248,7 +248,18 @@ export async function chatReply(
       : open && options.base
         ? {
             inline_keyboard: [
-              [{ text: "Открыть FinLad", web_app: { url: options.base } }],
+              [
+                {
+                  text:
+                    open === "plus" ? "Открыть FinLad Plus" : "Открыть FinLad",
+                  web_app: {
+                    url:
+                      open === "plus"
+                        ? new URL("/?view=plus", options.base).href
+                        : options.base,
+                  },
+                },
+              ],
             ],
           }
         : { remove_keyboard: true };
@@ -407,10 +418,10 @@ export async function chatReply(
           (access.until ? " · доступ до " + dayKey(access.until) : "") +
           "\n" +
           access.price +
-          " ⭐ за 30 дней с автопродлением. Без лимита активных планов для тебя и твоей семьи. Подключение и отмена в разделе «План».\n" +
+          " ⭐ за 30 дней с автопродлением. Без лимита активных планов для тебя и твоей семьи. Управление в «Ещё → FinLad Plus».\n" +
           stars.terms,
         undefined,
-        true,
+        "plus",
       );
     }
     const shared =

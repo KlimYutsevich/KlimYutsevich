@@ -850,6 +850,10 @@ test("Private chat drafts are scoped, confirmed once, expire and respect live re
   expect((await send("/today")).text).toContain("На день");
   expect((await send("/plan")).text).toContain("пока нет");
   expect((await send("/ai")).text).toContain("В разработке");
+  const offer = await send("/plus");
+  expect(offer.reply_markup.inline_keyboard[0][0].web_app.url).toBe(
+    "https://example.org/?view=plus",
+  );
   expect((await send("кофе 20 USD")).text).toContain("валюте");
   expect((await send("кофе 20 такси 30")).text).not.toContain("Черновик");
   const plus = await send("+ 1500 подработка");
@@ -1260,4 +1264,84 @@ test("Only a pristine personal book accepts setup. Validation, replay and races 
       })
     ).status,
   ).toBe(409);
+});
+
+test("Shopping merges independent commands under the space lock, with replay protection and no ledger changes", async () => {
+  const owner = await start(1773),
+    guest = await start(1774);
+  const own = await personal(owner);
+  function request(spaceId: string, group: string, command: object) {
+    return {
+      spaceId,
+      requestId: randomUUID(),
+      revision: 0,
+      action: { type: "shopping", group, command },
+    };
+  }
+  const milk = { op: "add", id: randomUUID(), name: "  Молоко  " },
+    bread = { op: "add", id: randomUUID(), name: "Хлеб" };
+  const personalMilk = request(own.id, "personal", milk);
+  expect((await call("changes", guest, personalMilk)).status).toBe(404);
+  expect(
+    (await call("changes", owner, request(own.id, "family", milk))).status,
+  ).toBe(400);
+  expect(
+    (
+      await call(
+        "changes",
+        owner,
+        request(own.id, "personal", { ...milk, name: "   " }),
+      )
+    ).status,
+  ).toBe(400);
+  expect((await call("changes", owner, personalMilk)).status).toBe(201);
+  expect(
+    await (await call("changes", owner, personalMilk)).json(),
+  ).toMatchObject({ duplicate: true });
+  expect(await personal(owner)).toMatchObject({
+    revision: 0,
+    entries: [],
+    shopping: [{ name: "Молоко", done: false }],
+  });
+  expect((await personal(guest)).shopping).toEqual([]);
+  expect(
+    (await call("family", owner, { type: "create", nickname: "А" })).status,
+  ).toBe(201);
+  const shared = async (token: string) =>
+    (await (await call("book", token)).json()).spaces.find(
+      (s: { kind: string }) => s.kind === "family",
+    );
+  const spaceId = (await shared(owner)).id;
+  const { code } = await (
+    await call("family", owner, { type: "invite", spaceId })
+  ).json();
+  expect(
+    (await call("family", guest, { type: "join", nickname: "Б", code })).status,
+  ).toBe(201);
+  const send = (token: string, cmd: object) =>
+    call("changes", token, request(spaceId, "family", cmd));
+  const results = await Promise.all([send(owner, milk), send(guest, bread)]);
+  expect(results.map((r) => r.status)).toEqual([201, 201]);
+  expect((await shared(guest)).shopping).toHaveLength(2);
+  expect(
+    (await send(owner, { ...bread, id: randomUUID(), name: "хлеб" })).status,
+  ).toBe(409);
+  expect(
+    (await send(owner, { op: "set", id: milk.id, done: true })).status,
+  ).toBe(201);
+  expect(
+    (await send(guest, { op: "set", id: milk.id, done: false })).status,
+  ).toBe(201);
+  expect((await send(owner, { op: "clear", ids: [milk.id] })).status).toBe(409);
+  expect((await shared(guest)).shopping).toHaveLength(2);
+  expect(
+    (await send(owner, { op: "remove", id: bread.id, done: false })).status,
+  ).toBe(201);
+  expect((await shared(guest)).shopping).toEqual([
+    { id: milk.id, name: "Молоко", done: false },
+  ]);
+  expect((await shared(owner)).entries).toEqual([]);
+  expect((await personal(owner)).shopping).toEqual([
+    { id: milk.id, name: "Молоко", done: false },
+  ]);
 });

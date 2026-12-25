@@ -21,6 +21,7 @@ with sync_playwright() as pw:
     page.click(".visibility")
     assert "57,01" not in page.inner_text("main")
     page.click(".visibility")
+    page.click("[data-tab=more]")
     page.click("[data-tab=calendar]")
     expect(page.locator("#rows li")).to_have_count(1)
     expect(page.locator(".calendar em")).to_have_count(1)

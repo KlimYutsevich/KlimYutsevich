@@ -4,6 +4,7 @@ import { groupSchema, StaleEntry } from "./shared";
 export { StaleEntry } from "./shared";
 export * from "./planning";
 export * from "./setup";
+export * from "./shopping";
 import { currencySchema } from "./currency";
 export * from "./currency";
 import { z } from "zod";

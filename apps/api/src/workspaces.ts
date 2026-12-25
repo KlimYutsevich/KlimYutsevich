@@ -18,6 +18,9 @@ import {
   changeEntries,
   budgetChangeSchema,
   planChangeSchema,
+  shoppingSchema,
+  shoppingChangeSchema,
+  changeShopping,
   setupSchema,
   setupChanges,
   checkReservation,
@@ -59,6 +62,7 @@ const changeSchema = z.object({
   revision: z.int().nonnegative(),
   requestId: z.uuid(),
   action: z.discriminatedUnion("type", [
+    shoppingChangeSchema,
     budgetChangeSchema,
     setupSchema.extend({ accountId: z.uuid() }),
     planChangeSchema,
@@ -174,6 +178,7 @@ export function snapshot(db: Database, personId: string, stars?: Stars) {
           kind,
           role,
           revision: space.revision,
+          shopping: shoppingSchema.parse(space.shopping),
           ...book,
           access: stars
             ? await planAccess(tx, spaceId, personId, stars)
@@ -226,7 +231,7 @@ async function write(
   tx: Transaction,
   spaceId: string,
   kind: Group,
-  action: Exclude<Action, { type: "setup" }>,
+  action: Exclude<Action, { type: "setup" | "shopping" }>,
   actorId: string,
   book: Awaited<ReturnType<typeof readSpace>>,
   stars?: Stars,
@@ -417,43 +422,62 @@ export async function mutateInside(
     if (previous.fingerprint !== fingerprint) throw new ConflictException();
     return { duplicate: true, spaceId };
   }
-  if (space.revision !== revision) throw new ConflictException();
-  if (action.type === "setup" && (space.kind !== "personal" || revision !== 0))
-    throw new ConflictException();
-  const book = await readSpace(tx, spaceId, space.kind);
-  // One lock, request id and revision for the account and optional goal.
   let targetId: string;
-  if (action.type === "setup") {
-    const { account, plan } = setupChanges(book, action);
-    targetId = await write(
-      tx,
-      spaceId,
-      space.kind,
-      account,
-      actorId,
-      book,
-      stars,
+  // List commands merge against the locked space without changing the
+  // financial revision or invalidating an open transaction editor.
+  if (action.type === "shopping") {
+    if (action.group !== space.kind) throw new BadRequestException();
+    const shopping = changeShopping(
+      shoppingSchema.parse(space.shopping),
+      action.command,
     );
-    if (plan)
-      await write(
+    targetId = action.command.op === "clear" ? spaceId : action.command.id;
+    await tx.space.update({ where: { id: spaceId }, data: { shopping } });
+  } else {
+    if (space.revision !== revision) throw new ConflictException();
+    if (
+      action.type === "setup" &&
+      (space.kind !== "personal" || revision !== 0)
+    )
+      throw new ConflictException();
+    const book = await readSpace(tx, spaceId, space.kind);
+    // One lock, request id and revision for the account and optional goal.
+    if (action.type === "setup") {
+      const { account, plan } = setupChanges(book, action);
+      targetId = await write(
         tx,
         spaceId,
         space.kind,
-        plan,
+        account,
         actorId,
-        { ...book, accounts: [account.account] },
+        book,
         stars,
       );
-  } else {
-    targetId = await write(
-      tx,
-      spaceId,
-      space.kind,
-      action,
-      actorId,
-      book,
-      stars,
-    );
+      if (plan)
+        await write(
+          tx,
+          spaceId,
+          space.kind,
+          plan,
+          actorId,
+          { ...book, accounts: [account.account] },
+          stars,
+        );
+    } else {
+      targetId = await write(
+        tx,
+        spaceId,
+        space.kind,
+        action,
+        actorId,
+        book,
+        stars,
+      );
+    }
+    await tx.space.update({
+      where: { id: spaceId },
+      data: { revision: { increment: 1 } },
+    });
   }
   await tx.mutation.create({
     data: {
@@ -464,10 +488,6 @@ export async function mutateInside(
       action: action.type,
       targetId,
     },
-  });
-  await tx.space.update({
-    where: { id: spaceId },
-    data: { revision: { increment: 1 } },
   });
   return { duplicate: false, spaceId };
 }

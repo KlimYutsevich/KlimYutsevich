@@ -1,4 +1,9 @@
+import { z } from "zod";
 import {
+  shoppingSchema,
+  changeShopping,
+  type ShoppingItem,
+  type ShoppingChange,
   readEntries,
   setupChanges,
   type Setup,
@@ -66,7 +71,11 @@ const defaults: Account[] = (["personal", "family"] as const).map((group) => ({
   currency: "RUB",
 }));
 
+const lists = z.object({ personal: shoppingSchema, family: shoppingSchema });
+const emptyLists = () => ({ personal: [], family: [] });
 export type Book = {
+  shopping: Record<Group, ShoppingItem[]>;
+  unconfigured?: boolean;
   version: 2;
   entries: Entry[];
   budgets: Budget[];
@@ -75,6 +84,7 @@ export type Book = {
   labels: Label[];
 };
 export type Action =
+  | ShoppingChange
   | Setup
   | Change
   | BudgetChange
@@ -124,6 +134,8 @@ export function readBook(raw: string | null): Book {
   if (Array.isArray(value))
     return check({
       version: 2,
+      shopping: emptyLists(),
+      ...(freshDemo && raw === null ? { unconfigured: true } : {}),
       entries: readEntries(raw),
       accounts: freshDemo ? [{ ...defaults[0], opening: 0 }] : defaults,
       budgets: [],
@@ -143,6 +155,10 @@ export function readBook(raw: string | null): Book {
   const accounts = accountListSchema.parse(value.accounts);
   return check({
     version: 2,
+    shopping: "shopping" in value ? lists.parse(value.shopping) : emptyLists(),
+    ...(freshDemo && "unconfigured" in value && value.unconfigured === true
+      ? { unconfigured: true }
+      : {}),
     labels,
     plans: readPlans("plans" in value ? value.plans : [], accounts),
     budgets: readBudgets(
@@ -158,10 +174,11 @@ export function readBook(raw: string | null): Book {
 export function loadDemo() {
   try {
     const raw = localStorage.getItem(key);
+    const book = readBook(raw);
     return {
-      ...readBook(raw),
+      ...book,
       blocked: false,
-      fresh: freshDemo && raw === null,
+      fresh: !!book.unconfigured,
     };
   } catch {
     return { ...readBook(null), blocked: true, fresh: false };
@@ -169,6 +186,16 @@ export function loadDemo() {
 }
 
 export function apply(book: Book, action: Action): Book {
+  if (action.type === "shopping") {
+    const { group, command } = action;
+    return {
+      ...book,
+      shopping: {
+        ...book.shopping,
+        [group]: changeShopping(book.shopping[group], command),
+      },
+    };
+  }
   if (action.type === "setup") {
     const { account, plan } = setupChanges(book, action);
     const next = apply(book, account);
@@ -223,9 +250,10 @@ export function apply(book: Book, action: Action): Book {
 export async function saveChange(change: Action) {
   function commit() {
     const raw = localStorage.getItem(key);
-    if (change.type === "setup" && (!freshDemo || raw !== null))
-      throw new StaleEntry();
-    const next = apply(readBook(raw), change);
+    const book = readBook(raw);
+    if (change.type === "setup" && !book.unconfigured) throw new StaleEntry();
+    const next = apply(book, change);
+    if (change.type !== "shopping") delete next.unconfigured;
     localStorage.setItem(key, JSON.stringify(next));
     return next;
   }

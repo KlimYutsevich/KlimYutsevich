@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   StaleEntry,
+  shoppingSchema,
   suggestionSchema,
   focusSchema,
   accountListSchema,
@@ -39,6 +40,7 @@ const spaceSchema = z.object({
   entries: z.array(z.unknown()),
   budgets: z.array(z.unknown()),
   plans: z.array(z.unknown()),
+  shopping: shoppingSchema.default([]),
   access: accessSchema.optional(),
 });
 const responseSchema = z.object({
@@ -56,6 +58,7 @@ export function parseSnapshot(data: unknown) {
     throw new Error("Missing membership");
   const book: Book = {
     version: 2,
+    shopping: { personal: [], family: [] },
     accounts: [],
     entries: [],
     labels: [],
@@ -64,6 +67,7 @@ export function parseSnapshot(data: unknown) {
   };
   for (const space of spaces) {
     const { accounts, labels, kind } = space;
+    book.shopping[kind] = space.shopping;
     const entries = readEntries(JSON.stringify(space.entries), labels);
     if (
       !accounts.length ||
@@ -265,7 +269,9 @@ export function Remote({ api }: { api: Api }) {
   }
   async function write(action: Action) {
     const { group } =
-      action.type === "plan" || action.type === "setup"
+      action.type === "plan" ||
+      action.type === "setup" ||
+      action.type === "shopping"
         ? action
         : "entry" in action
           ? action.entry
@@ -299,7 +305,9 @@ export function Remote({ api }: { api: Api }) {
     <SaveContext.Provider value={write}>
       {(tour ??
         (api.tour &&
-          new URLSearchParams(location.search).get("view") !== "plan")) && (
+          !["plan", "plus"].includes(
+            new URLSearchParams(location.search).get("view") ?? "",
+          ))) && (
         <Tour
           finish={() => {
             setTour(false);

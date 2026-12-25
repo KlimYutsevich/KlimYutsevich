@@ -310,3 +310,22 @@ label.currency-confirm {
 #repeat-entry { float:right; margin: -10px 0 0; min-height:34px; max-width:calc(100% - 86px); font-size:13px }
 #repeat-entry svg { flex:none }
 #repeat-entry span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.budget-call { display:flex; gap:10px }
+.home-ai { display:flex; align-items:center; justify-content:center; gap:7px; padding:0 16px; background:linear-gradient(112deg,#e7ecff,#f0e7ff); color:#6245b3; min-height:42px; border-radius:17px; font-size:15px }
+.budgets .heading { gap:6px; flex-wrap:wrap }
+.budgets .heading h2 { margin-right:auto }
+.budgets .heading .home-ai { padding:0 11px; font-size:14px }
+.budgets .heading .home-ai + button { justify-content:center; background:#fff; border-radius:15px; width:42px }
+.back-more { margin-bottom:6px }
+.more-menu h2 { min-height:40px; display:flex; align-items:center }
+.more-menu > div,.plus-off { margin:12px 0 16px; background:white; border-radius:20px; padding:0 14px }
+.more-menu button { display:flex; width:100%; align-items:center; text-align:left; gap:12px; min-height:77px; padding:12px 0; font-size:16px }
+.more-menu button + button { border-top:1px solid #e8ebf3; border-radius:0 }
+.more-menu small { color:#576783; font-size:13px; font-weight:400; display:block; margin-top:5px }
+.more-menu button > svg { margin-left:auto; color:#8390a5 }
+.more-icon { display:grid; place-items:center; flex:none; width:42px; height:42px; background:#e8f1ff; color:var(--blue); border-radius:14px }
+[data-tab=shopping] .more-icon { background:#ddf7ed; color:var(--green) }
+[data-tab=plus] .more-icon,.plus-off > svg { color:#7350d4; background:#f0ebff }
+.plus-off { padding:18px }
+.plus-off h3 { margin:10px 0 }
+.plus-off p { font-size:15px; margin-top:12px; line-height:1.45; color:#526179 }
