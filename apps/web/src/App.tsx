@@ -700,6 +700,7 @@ export default function App({
           labels={labels}
           group={group}
           wallets={wallets}
+          history={masked ? [] : entries}
           original={editing}
           onClose={() => setEditing(undefined)}
           onSaved={onSaved}

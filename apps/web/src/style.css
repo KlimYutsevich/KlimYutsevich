@@ -305,3 +305,8 @@ label.currency-confirm {
 .receipts { margin-bottom:12px }
 .receipts > div { padding:12px 0; border-top:1px solid #e8ebf3 }
 .receipts small { font-size:12px; display:block; margin-top:5px; user-select:all }
+.category-choice { margin: 18px 0 }
+.category-choice label { margin: 0 }
+#repeat-entry { float:right; margin: -10px 0 0; min-height:34px; max-width:calc(100% - 86px); font-size:13px }
+#repeat-entry svg { flex:none }
+#repeat-entry span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }

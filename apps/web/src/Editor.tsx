@@ -19,7 +19,8 @@ import {
   type Group,
 } from "@finlad/finance";
 import { groups, type Book } from "./demo";
-import { Trash2 } from "lucide-react";
+import { Copy, Trash2 } from "lucide-react";
+import { money } from "./money";
 
 interface Props {
   group: Group;
@@ -27,6 +28,7 @@ interface Props {
   classify?: Classify;
   labels: Label[];
   wallets: Account[];
+  history: Entry[];
   original: Entry | null;
   onSaved: (entries: Book, action: Change["type"]) => void;
   onClose: () => void;
@@ -38,6 +40,7 @@ export function Editor({
   group,
   labels,
   wallets,
+  history,
   original,
   onSaved,
   onClose,
@@ -79,6 +82,18 @@ export function Editor({
   const options =
     kind === "transfer" ? [] : categoryOptions(labels, group, kind);
   const [pending, setPending] = useState(false);
+  const saving = useRef(false);
+  // Freeze candidate entries with the form. Never repeat a transfer, a
+  // generated plan row, a demo example or another account's transaction.
+  const [recent] = useState(() => {
+    const latest = new Map<string, Entry>();
+    for (const row of history) {
+      if (row.group !== group || row.to) continue;
+      const key = (row.amount < 0 ? "expense" : "income") + ":" + row.accountId;
+      if ((latest.get(key)?.time ?? -1) < row.time) latest.set(key, row);
+    }
+    return latest;
+  });
   const {
     register,
     watch,
@@ -94,6 +109,15 @@ export function Editor({
     },
   });
   const paid = parseAmount(watch("amount") ?? "", source);
+  const previous =
+    !original &&
+    kind !== "transfer" &&
+    !watch("amount") &&
+    !note &&
+    !appearance &&
+    category === categories[kind][0]
+      ? recent.get(kind + ":" + accountId)
+      : undefined;
   const received = exchange ? parseAmount(credited, target) : null;
   useLayoutEffect(() => {
     dialog.current?.showModal();
@@ -101,6 +125,8 @@ export function Editor({
   }, [original, setFocus]);
 
   async function commit(change: Change) {
+    if (saving.current) return;
+    saving.current = true;
     setPending(true);
     let entries;
     try {
@@ -110,6 +136,7 @@ export function Editor({
           : undefined;
       entries = await saveChange({ ...change, newLabel });
     } catch (error) {
+      saving.current = false;
       setPending(false);
       setError("root", {
         message:
@@ -182,6 +209,9 @@ export function Editor({
       id="editor"
       ref={dialog}
       aria-labelledby="title"
+      onCancel={(e) => {
+        if (saving.current) e.preventDefault();
+      }}
       onClose={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -202,7 +232,7 @@ export function Editor({
           }}
         />
       ) : (
-        <form id="form" onSubmit={submit} noValidate>
+        <form id="form" onSubmit={submit} noValidate inert={pending}>
           <div className="heading">
             <h2 id="title">
               {groups[group].name} · {original ? "Изменить" : "Операция"}
@@ -309,8 +339,37 @@ export function Editor({
               </label>
             )
           ) : (
-            <label>
-              Категория
+            <div className="category-choice">
+              {previous && (
+                <button
+                  type="button"
+                  id="repeat-entry"
+                  className="text-button"
+                  aria-label={
+                    "Повторить " +
+                    previous.category +
+                    ", " +
+                    money(Math.abs(previous.amount), false, source)
+                  }
+                  onClick={() => {
+                    setValue(
+                      "amount",
+                      decimal(Math.abs(previous.amount), source),
+                    );
+                    setCategory(previous.category);
+                    setNote(previous.note ?? "");
+                    setAppearance(previous.appearance);
+                    clearErrors();
+                  }}
+                >
+                  <Copy size={14} />
+                  <span>
+                    Повторить · {previous.category} ·{" "}
+                    {money(Math.abs(previous.amount), false, source)}
+                  </span>
+                </button>
+              )}
+              <label htmlFor="category">Категория</label>
               <select
                 id="category"
                 value={category}
@@ -321,7 +380,7 @@ export function Editor({
                 ))}
                 <option value="">＋ Своя категория</option>
               </select>
-            </label>
+            </div>
           )}
           {exchange && (
             <>
