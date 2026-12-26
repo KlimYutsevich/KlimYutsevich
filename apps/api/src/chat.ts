@@ -318,7 +318,12 @@ export async function chatReply(
     if (lower === "/stop") {
       await tx.person.update({
         where: { id: personId },
-        data: { remind: false, remindFamily: false, delivery: null },
+        data: {
+          daily: false,
+          remind: false,
+          remindFamily: false,
+          delivery: null,
+        },
       });
       await clear(tx, personId);
       return reply("Напоминания выключены. Черновик удалён.");
@@ -336,7 +341,9 @@ export async function chatReply(
     }
     if (lower === "/reminders")
       return reply(
-        "Напоминания " +
+        "Ежедневно в 20:00 — " +
+          (person.daily ? "включено" : "выключено") +
+          ". Сроки по плану " +
           (person.remind ? "включены" : "выключены") +
           ". В приложении открой настройки и выбери время. Для отключения отправь /stop.",
         undefined,

@@ -59,6 +59,7 @@ export async function profile(
     started: me.botStarted,
     available: !!chat?.base,
     remind: me.remind,
+    daily: me.daily,
     hour: me.remindHour,
     lead: me.remindLead,
     zone: me.zone,
@@ -70,6 +71,7 @@ export async function profile(
 export const preferences = z
   .object({
     remind: z.boolean(),
+    daily: z.boolean().optional(),
     family: z.boolean(),
     hour: z.int().min(0).max(23),
     lead: z.union([z.literal(0), z.literal(1), z.literal(3)]),
@@ -95,18 +97,20 @@ export async function setPreferences(
   chat?: ChatOptions,
 ) {
   const p = preferences.parse(raw);
-  if (p.remind && !chat?.base) throw new ConflictException();
+  const enabled = p.remind || p.daily;
+  if (enabled && !chat?.base) throw new ConflictException();
   const result = await db.person.updateMany({
     where: {
       id: personId,
       deletedAt: null,
-      ...(p.remind ? { botStarted: true } : {}),
+      ...(enabled ? { botStarted: true } : {}),
       ...(p.remind && p.family
         ? { memberships: { some: { kind: "family" as const } } }
         : {}),
     },
     data: {
       remind: p.remind,
+      daily: p.daily,
       remindFamily: p.remind && p.family,
       remindHour: p.hour,
       remindLead: p.lead,
@@ -191,7 +195,9 @@ export async function dashboard(
         },
       },
     }),
-    db.person.count({ where: { ...active, remind: true } }),
+    db.person.count({
+      where: { ...active, OR: [{ remind: true }, { daily: true }] },
+    }),
     db.person.count({ where: { ...active, delivery: "failed" } }),
     db.space.count({ where: { kind: "family" } }),
     db.starOrder.count({ where: { created: { gte: since } } }),

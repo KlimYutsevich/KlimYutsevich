@@ -372,7 +372,13 @@ export default function App({
   const blocked = demo?.blocked ?? false;
   const hasFamily = accounts.some((a) => a.group === "family");
   const [toast, setToast] = useState("");
-  const [editing, setEditing] = useState<Entry | null | undefined>(undefined);
+  const [quick, setQuick] = useState(
+    () =>
+      !!remote && new URLSearchParams(location.search).get("view") === "quick",
+  );
+  const [editing, setEditing] = useState<Entry | null | undefined>(
+    quick ? null : undefined,
+  );
   useEffect(() => {
     if (remote) return;
     function refresh(e: StorageEvent) {
@@ -867,6 +873,7 @@ export default function App({
       </footer>
       {editing !== undefined && (
         <Editor
+          initialQuick={quick}
           preferred={currency}
           classify={assistant?.(group)}
           labels={labels}
@@ -874,8 +881,14 @@ export default function App({
           wallets={wallets}
           history={masked ? [] : entries}
           original={editing}
-          onClose={() => setEditing(undefined)}
-          onSaved={onSaved}
+          onClose={() => {
+            setQuick(false);
+            setEditing(undefined);
+          }}
+          onSaved={(...args) => {
+            setQuick(false);
+            onSaved(...args);
+          }}
         />
       )}
       <div id="toast" role="status">

@@ -24,13 +24,14 @@ export async function sendReminders(
   base: string,
   now = new Date(),
 ) {
+  const clocks = new Map<string, ReturnType<typeof localTime>>();
   let cursor: string | undefined;
   let sent = 0,
     failed = 0;
   for (;;) {
     const people = await db.person.findMany({
       where: {
-        remind: true,
+        OR: [{ daily: true }, { remind: true }],
         botStarted: true,
         deletedAt: null,
         ...(cursor ? { id: { gt: cursor } } : {}),
@@ -41,17 +42,23 @@ export async function sendReminders(
     if (!people.length) break;
     for (const p of people) {
       cursor = p.id;
-      const { day, hour } = localTime(p.zone, now);
-      if (p.lastDigest === day || p.remindHour !== hour) continue;
+      if (!clocks.has(p.zone)) clocks.set(p.zone, localTime(p.zone, now));
+      const { day, hour } = clocks.get(p.zone)!;
+      const daily = p.daily && hour === 20 && p.lastDaily !== day;
+      const schedule =
+        p.remind && p.remindHour === hour && p.lastDigest !== day;
+      if (!daily && !schedule) continue;
       const future = new Date(Date.parse(day) + p.remindLead * 86400000)
         .toISOString()
         .slice(0, 10);
-      const memberships = await db.membership.findMany({
-        where: {
-          personId: p.id,
-          ...(!p.remindFamily ? { kind: "personal" as const } : {}),
-        },
-      });
+      const memberships = !schedule
+        ? []
+        : await db.membership.findMany({
+            where: {
+              personId: p.id,
+              ...(!p.remindFamily ? { kind: "personal" as const } : {}),
+            },
+          });
       let today = 0,
         soon = 0;
       for (const { spaceId, kind } of memberships) {
@@ -79,20 +86,31 @@ export async function sendReminders(
           else if (p.remindLead && due === future) soon++;
         }
       }
-      if (!today && !soon) continue;
+      const digest = !!(today || soon);
+      if (!daily && !digest) continue;
+      const dates = {
+        ...(daily && { lastDaily: day }),
+        ...(digest && { lastDigest: day }),
+      };
+      const current = {
+        id: p.id,
+        botStarted: true,
+        deletedAt: null,
+        daily: p.daily,
+        remind: p.remind,
+        zone: p.zone,
+      };
       // Claim a local date before contacting Telegram. An ambiguous timeout must not cause duplicates.
       const claimed = await db.person.updateMany({
         where: {
-          id: p.id,
-          remind: true,
+          ...current,
           remindFamily: p.remindFamily,
-          remindHour: hour,
+          remindHour: p.remindHour,
           remindLead: p.remindLead,
-          zone: p.zone,
           lastDigest: p.lastDigest,
-          deletedAt: null,
+          lastDaily: p.lastDaily,
         },
-        data: { lastDigest: day, delivery: "sending" },
+        data: { ...dates, delivery: "sending" },
       });
       if (!claimed.count) continue;
       try {
@@ -100,35 +118,48 @@ export async function sendReminders(
           chat_id: Number(p.telegramId),
           protect_content: true,
           text: [
-            "FinLad · Сроки по плану",
+            daily ? "Были траты сегодня? Запиши их, пока помнишь." : "",
+            digest ? "FinLad · Сроки по плану" : "",
             today ? "Сегодня — " + today : "",
             soon
               ? (p.remindLead === 1 ? "Завтра" : "Через 3 дня") + " — " + soon
               : "",
-            "Открой план и проверь ближайшие дела. Отключить — /stop.",
+            "Отключить — /stop",
           ]
             .filter(Boolean)
             .join("\n"),
           reply_markup: {
             inline_keyboard: [
               [
-                {
-                  text: "Открыть план",
-                  web_app: { url: base + "/?view=plan" },
-                },
+                ...(daily
+                  ? [
+                      {
+                        text: "Записать",
+                        web_app: { url: base + "/?view=quick" },
+                      },
+                    ]
+                  : []),
+                ...(digest
+                  ? [
+                      {
+                        text: "Открыть план",
+                        web_app: { url: base + "/?view=plan" },
+                      },
+                    ]
+                  : []),
               ],
             ],
           },
         });
         if (!result) throw Error();
         await db.person.updateMany({
-          where: { id: p.id, lastDigest: day, remind: true },
+          where: { ...current, ...dates },
           data: { delivery: "sent" },
         });
         sent++;
       } catch {
         await db.person.updateMany({
-          where: { id: p.id, lastDigest: day, remind: true },
+          where: { ...current, ...dates },
           data: { delivery: "failed" },
         });
         failed++;

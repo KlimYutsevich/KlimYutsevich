@@ -1050,9 +1050,24 @@ test("Reminders require opt-in and private bot contact, use local days and canno
   expect(sent[0].text).toContain("Завтра");
   expect(sent[0].text).not.toContain("Частная");
   expect(sent[0].text).not.toContain("12345");
-  expect((await telegramText(8401, "/stop", 2)).text).toContain("выключены");
-  await run("2027-01-02T06:00Z");
+  expect(
+    (await call("reminders", token, { ...prefs, daily: true, hour: 20 }))
+      .status,
+  ).toBe(201);
+  await run("2027-01-02T16:59Z");
   expect(sent).toHaveLength(1);
+  await Promise.all([run("2027-01-02T17:00Z"), run("2027-01-02T17:01Z")]);
+  expect(sent).toHaveLength(2);
+  expect(sent[1].text).toContain("Были траты");
+  expect(sent[1].text).toContain("Сегодня");
+  expect(JSON.stringify(sent[1])).toContain("?view=quick");
+  await run("2027-01-03T17:00Z");
+  expect(sent).toHaveLength(3);
+  expect(sent[2].text).not.toContain("Сроки");
+  expect((await telegramText(8401, "/stop", 2)).text).toContain("выключены");
+  await run("2027-01-04T17:00Z");
+  expect(sent).toHaveLength(3);
+  expect((await (await call("profile", token)).json()).daily).toBe(false);
 }, 30000);
 
 test("Deletion requires a current private snapshot, revokes all sessions and preserves the remaining family", async () => {

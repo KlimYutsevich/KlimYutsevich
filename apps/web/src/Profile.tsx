@@ -42,6 +42,7 @@ const profileSchema = z.object({
   started: z.boolean(),
   available: z.boolean(),
   remind: z.boolean(),
+  daily: z.boolean().default(false),
   hour: z.int(),
   lead: z.int(),
   zone: z.string(),
@@ -86,10 +87,13 @@ function Reminders({
   busy: boolean;
 }) {
   const local = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const [daily, setDaily] = useState(data.daily);
   const [remind, setRemind] = useState(data.remind);
   const [hour, setHour] = useState(data.hour);
   const [lead, setLead] = useState(data.lead);
-  const [zone, setZone] = useState(data.remind ? data.zone : local);
+  const [zone, setZone] = useState(
+    data.remind || data.daily ? data.zone : local,
+  );
   const [family, setFamily] = useState(data.family && hasFamily);
   const zones = Array.from(
     new Set([
@@ -103,8 +107,8 @@ function Reminders({
   return (
     <>
       <p>
-        Бот пришлёт одно сообщение в день, если в плане есть дела на выбранные
-        даты. Суммы и названия останутся в приложении.
+        Вечером бот напомнит внести траты. Для платежей можно выбрать своё
+        время. Суммы и названия останутся в приложении.
       </p>
       {data.delivery === "failed" && (
         <p role="alert">
@@ -144,15 +148,24 @@ function Reminders({
           )}
         </div>
       )}
-      {(available || data.remind) && (
+      {(available || data.remind || data.daily) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            save({ hour, lead, family, remind, zone });
+            save({ hour, lead, family, remind, daily, zone });
           }}
         >
           <label className="pref-toggle">
-            Напоминать в Telegram
+            Каждый день в 20:00
+            <input
+              type="checkbox"
+              checked={daily}
+              disabled={busy || (!available && !daily)}
+              onChange={(e) => setDaily(e.target.checked)}
+            />
+          </label>
+          <label className="pref-toggle">
+            Сроки по плану
             <input
               type="checkbox"
               checked={remind}
@@ -170,20 +183,26 @@ function Reminders({
                   <option value="3">За 3 дня и в день срока</option>
                 </select>
               </label>
-              <div className="pref-schedule">
-                <label>
-                  Время
-                  <select
-                    value={hour}
-                    onChange={(e) => setHour(+e.target.value)}
-                  >
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <option value={h} key={h}>
-                        {hourLabel(h)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+            </>
+          )}
+          {(remind || daily) && (
+            <>
+              <div className={remind ? "pref-schedule" : undefined}>
+                {remind && (
+                  <label>
+                    Время
+                    <select
+                      value={hour}
+                      onChange={(e) => setHour(+e.target.value)}
+                    >
+                      {Array.from({ length: 24 }, (_, h) => (
+                        <option value={h} key={h}>
+                          {hourLabel(h)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Часовой пояс
                   <select
@@ -198,7 +217,7 @@ function Reminders({
                   </select>
                 </label>
               </div>
-              {hasFamily && (
+              {remind && hasFamily && (
                 <label className="pref-toggle">
                   Включить семейный план
                   <input
@@ -211,7 +230,10 @@ function Reminders({
               <p>Отключить можно здесь или командой /stop в чате.</p>
             </>
           )}
-          <button className="primary" disabled={busy || (!available && remind)}>
+          <button
+            className="primary"
+            disabled={busy || (!available && (remind || daily))}
+          >
             {busy ? "Сохраняем…" : "Сохранить"}
           </button>
         </form>
@@ -471,7 +493,13 @@ export function Profile({
               <button onClick={() => go("reminders")}>
                 <Bell />
                 Напоминания
-                <span>{data.remind ? hourLabel(data.hour) : "Выкл."}</span>
+                <span>
+                  {data.remind
+                    ? hourLabel(data.hour)
+                    : data.daily
+                      ? "20:00"
+                      : "Выкл."}
+                </span>
                 <ChevronRight />
               </button>
               <button onClick={() => go("invite")}>

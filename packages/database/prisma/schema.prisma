@@ -37,10 +37,13 @@ model Person {
   remindLead Int @default(1)
   zone String @default("UTC")
   lastDigest String?
+  daily Boolean @default(false)
+  lastDaily String?
   delivery String?
   @@index([referrerId])
   @@index([registered])
   @@index([remind,id])
+  @@index([daily,id])
   id String @id @default(uuid()) @db.Uuid
   telegramId String @unique
   orders StarOrder[]

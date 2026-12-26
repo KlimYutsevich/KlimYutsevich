@@ -113,6 +113,8 @@ export async function erase(db: Database, personId: string, body: unknown) {
             remind: false,
             remindFamily: false,
             lastDigest: null,
+            daily: false,
+            lastDaily: null,
             delivery: null,
             zone: "UTC",
             remindHour: 9,

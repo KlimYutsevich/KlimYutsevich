@@ -77,14 +77,16 @@ with sync_playwright() as pw:
     expect(button("Проверить подключение")).to_be_visible()
     profile["started"]=True
     button("Проверить подключение").click()
-    panel.get_by_label("Напоминать в Telegram").check()
+    panel.get_by_label("Каждый день в 20:00").check()
+    expect(panel.get_by_label("Часовой пояс")).to_be_visible()
+    panel.get_by_label("Сроки по плану").check()
     panel.get_by_label("Время").select_option("10")
     panel.get_by_label("Когда напомнить").select_option("3")
     fits()
     screenshot("reminders")
     button("Сохранить").click()
     expect(panel.get_by_text("10:00")).to_be_visible()
-    assert profile["zone"]=="Asia/Almaty" and profile["lead"]==3 and profile["remind"]
+    assert profile["zone"]=="Asia/Almaty" and profile["lead"]==3 and profile["remind"] and profile["daily"]
     panel.get_by_text("Пригласить друзей").click()
     expect(panel.get_by_label("Ссылка",exact=True)).to_have_value(profile["link"])
     expect(panel.get_by_text("+3 из 5")).to_be_visible()

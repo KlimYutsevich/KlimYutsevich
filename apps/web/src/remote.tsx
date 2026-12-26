@@ -304,7 +304,7 @@ export function Remote({ api }: { api: Api }) {
   const tourVisible =
     tour ??
     (api.tour &&
-      !["plan", "plus"].includes(
+      !["plan", "plus", "quick"].includes(
         new URLSearchParams(location.search).get("view") ?? "",
       ));
   return (

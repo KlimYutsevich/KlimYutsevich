@@ -23,6 +23,7 @@ import { Copy, Trash2 } from "lucide-react";
 import { money } from "./money";
 
 interface Props {
+  initialQuick?: boolean;
   group: Group;
   preferred: Currency;
   classify?: Classify;
@@ -35,6 +36,7 @@ interface Props {
 }
 
 export function Editor({
+  initialQuick = false,
   preferred,
   classify,
   group,
@@ -46,7 +48,7 @@ export function Editor({
   onClose,
 }: Props) {
   const saveChange = useWriter();
-  const [quick, setQuick] = useState(false);
+  const [quick, setQuick] = useState(initialQuick);
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<keyof typeof categories | "transfer">(
