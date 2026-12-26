@@ -39,6 +39,10 @@ model Person {
   lastDigest String?
   daily Boolean @default(false)
   lastDaily String?
+  aiConsent Boolean @default(false)
+  shortcutDigest String? @unique
+  shortcutUntil DateTime? @db.Timestamptz
+  lastShortcut DateTime? @db.Timestamptz
   delivery String?
   @@index([referrerId])
   @@index([registered])
@@ -212,6 +216,7 @@ model ChatState {
   personId String @id @db.Uuid
   person Person @relation(fields:[personId],references:[id],onDelete:Cascade)
   lastMessage BigInt
+  captureId String? @db.Uuid
   draft Json?
   expires DateTime? @db.Timestamptz
   @@index([expires])

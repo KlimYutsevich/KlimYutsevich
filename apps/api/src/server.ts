@@ -1,3 +1,5 @@
+import { botClient } from "./bot";
+import { shortcut, shortcutKey } from "./capture";
 import { information } from "./legal";
 import { security } from "./protection";
 import { erase } from "./privacy";
@@ -68,6 +70,8 @@ export async function createServer(
   assistant?: Assistant,
   chat: ChatOptions | undefined = stars,
 ) {
+  const bot =
+    stars?.bot ?? botClient(botToken, process.env.FINLAD_TELEGRAM_TEST === "1");
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is required");
   const { protect, socket } = security(chat?.secret ?? stars?.secret);
   const { io, notify } = liveUpdates(db, socket);
@@ -120,7 +124,25 @@ export async function createServer(
         (await authenticate(db, header)).personId,
         chat,
         stars,
+        !!assistant?.voice,
       );
+    }
+    @Post("shortcut/key")
+    async key(@Headers("authorization") header: string, @Body() body: unknown) {
+      return shortcutKey(
+        db,
+        (await authenticate(db, header)).personId,
+        body,
+        !!chat?.base,
+      );
+    }
+    @Post("shortcut")
+    async dictation(
+      @Headers("authorization") header: string,
+      @Body() body: unknown,
+    ) {
+      if (!chat?.base) throw new ForbiddenException();
+      return shortcut(db, header, body, bot, assistant, stars);
     }
     @Post("reminders")
     async reminders(
@@ -242,12 +264,12 @@ export async function createServer(
         if (
           m &&
           typeof m === "object" &&
-          "text" in m &&
+          ("text" in m || "voice" in m) &&
           !("successful_payment" in m) &&
           !("refunded_payment" in m)
         ) {
           if (secret !== chat.secret) throw new ForbiddenException();
-          return chatReply(db, m, chat, stars, notify);
+          return chatReply(db, m, chat, stars, notify, assistant);
         }
       }
       if (!stars && chat && secret === chat.secret) return { ok: true };

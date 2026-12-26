@@ -39,6 +39,7 @@ export async function profile(
   personId: string,
   chat?: ChatOptions,
   stars?: Stars,
+  voice = false,
 ) {
   const me = await db.person.findUniqueOrThrow({ where: { id: personId } });
   const [invites, paid] = await Promise.all([
@@ -57,6 +58,13 @@ export async function profile(
     maxBonus,
     stars: !!stars,
     started: me.botStarted,
+    voice,
+    aiConsent: me.aiConsent,
+    shortcutUrl: chat?.base ? new URL("/api/shortcut", chat.base).href : null,
+    shortcutUntil:
+      me.shortcutUntil && me.shortcutUntil > new Date()
+        ? me.shortcutUntil
+        : null,
     available: !!chat?.base,
     remind: me.remind,
     daily: me.daily,

@@ -25,7 +25,11 @@ services:
       FINLAD_SUPPORT: ${FINLAD_SUPPORT:-}
       FINLAD_PUBLIC_URL: ${FINLAD_PUBLIC_URL:-}
       FINLAD_TELEGRAM_TEST: ${FINLAD_TELEGRAM_TEST:-0}
-      FINLAD_AI_ENABLED: "0"
+      FINLAD_AI_ENABLED: ${FINLAD_AI_ENABLED:-0}
+      OPENAI_API_KEY: ${FINLAD_OPENAI_KEY:-}
+      OPENAI_MODEL: ${FINLAD_OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_TRANSCRIBE_MODEL: ${FINLAD_TRANSCRIBE_MODEL:-gpt-4o-mini-transcribe}
+      FINLAD_AI_DAILY: ${FINLAD_AI_DAILY:-10}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 5s

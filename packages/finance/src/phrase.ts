@@ -1,3 +1,4 @@
+import { spokenWords } from "./spoken";
 import { z } from "zod";
 import { currencySchema, parseAmount, type Currency } from "./currency";
 
@@ -56,7 +57,8 @@ const symbols: Record<string, Currency> = {
   "֏": "AMD",
 };
 export function parsePhrase(raw: string, currency: Currency) {
-  const words = raw.trim().replace(/\s+/g, " ");
+  const words = spokenWords(raw);
+  if (!words) return null;
   const numbers = words.match(/\d+(?:[.,]\d+)?/g);
   if (
     numbers?.length !== 1 ||
@@ -89,11 +91,20 @@ export function parsePhrase(raw: string, currency: Currency) {
       return " ";
     })
     .replace(/\s+/g, " ")
+    .trim()
+    .replace(
+      /^(?:я )?(?:потратил(?:а)?|заплатил(?:а)?|купил(?:а)?) (?:на |за )?/iu,
+      "",
+    )
+    .replace(/^на /iu, "")
+    .replace(/ (?:за|на)$/iu, "")
     .trim();
   if (
     mismatch ||
     !descriptionSchema.safeParse(description).success ||
-    /перевод|долг|взаймы|кредит/iu.test(description)
+    /перевод|долг|взаймы|кредит|(?:^| )(?:вчера|завтра|позавчера|послезавтра)(?: |$)/iu.test(
+      description,
+    )
   )
     return null;
   return { description, amount };

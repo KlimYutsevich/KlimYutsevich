@@ -9,8 +9,8 @@ docker info >/dev/null 2>&1 || fail "Запусти Docker Desktop и дожди
 docker compose version >/dev/null || fail "Нужен Docker Compose v2."
 mode=${1:-start}
 case "$mode" in
-  start|stop|status|logs|bot|stars|price|audit|refund|admin|backup|verify-backup|check) ;;
-  *) fail "Команды — start, stop, status, logs, check, bot, stars, admin <ID>, backup, verify-backup <файл>, price <число>, audit, refund <номер>." ;;
+  start|stop|status|logs|bot|port|ai|stars|price|audit|refund|admin|backup|verify-backup|check) ;;
+  *) fail "Команды — start, stop, status, logs, check, bot, port <номер>, ai [off], stars, admin <ID>, backup, verify-backup <файл>, price <число>, audit, refund <номер>." ;;
 esac
 if [[ "$mode" = price ]]; then
   [[ ${2:-} =~ ^([1-9][0-9]{0,3}|10000)$ ]] || fail "Цена должна быть целым числом от 1 до 10 000."
@@ -45,6 +45,34 @@ case "$mode" in
     [[ -z ${2:-} || ${2:-} = --sales ]] || fail "Используй check или check --sales."
     compose exec -T app node --input-type=module - "${2:-}" < scripts/check.mjs
     exit ;;
+  port)
+    port=${2:-}
+    [[ "$port" =~ ^[1-9][0-9]{3,4}$ ]] && (( port >= 1024 && port <= 65535 )) || fail "Укажи свободный порт от 1024 до 65535."
+    temp=$(mktemp .env.local.XXXXXX)
+    trap 'if [[ -f "$temp" ]]; then unlink "$temp"; fi' EXIT
+    sed '/^FINLAD_PORT=/d' .env.local > "$temp"
+    printf '\nFINLAD_PORT=%s\n' "$port" >> "$temp"
+    mv "$temp" .env.local
+    printf 'Порт %s сохранён. Выполни unset FINLAD_PORT и bash scripts/finlad.sh. Проверь адрес туннеля.\n' "$port"
+    exit ;;
+  ai)
+    [[ -z ${2:-} || ${2:-} = off ]] || fail "Используй ai или ai off. Ключ вводится только в скрытое поле."
+    temp=$(mktemp .env.local.XXXXXX)
+    trap 'if [[ -f "$temp" ]]; then unlink "$temp"; fi' EXIT
+    sed -e '/^FINLAD_AI_ENABLED=/d' -e '/^FINLAD_OPENAI_KEY=/d' .env.local > "$temp"
+    if [[ ${2:-} = off ]]; then
+      printf '\nFINLAD_AI_ENABLED=0\n' >> "$temp"
+    else
+      printf '%s\n' 'Распознавание и категории используют платный API OpenAI. При подключённых Stars для ИИ нужен Plus.'
+      read -rs -p "Ключ OpenAI (сохранится в .env.local): " ai_key
+      printf '\n'
+      [[ "$ai_key" =~ ^[A-Za-z0-9_-]{20,}$ ]] || fail "Проверь формат ключа."
+      printf '\nFINLAD_AI_ENABLED=1\nFINLAD_OPENAI_KEY=%s\n' "$ai_key" >> "$temp"
+      unset ai_key
+    fi
+    mv "$temp" .env.local
+    compose up -d --wait
+    ;;
   admin)
     ids=${2:-}
     [[ "$ids" = off || "$ids" =~ ^[1-9][0-9]{0,15}(,[1-9][0-9]{0,15})*$ ]] || fail "Укажи свой числовой Telegram ID из /id или off для отключения доступа."
@@ -58,6 +86,7 @@ case "$mode" in
     printf '%s\n' 'Список администраторов заменён. Открой настройки в Mini App заново.'
     ;;
   backup)
+    compose up --wait -d db
     mkdir -p .backups
     temp=$(mktemp .backups/pending.XXXXXX)
     trap 'if [[ -f "$temp" ]]; then unlink "$temp"; fi' EXIT

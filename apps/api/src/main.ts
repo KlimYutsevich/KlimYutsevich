@@ -1,3 +1,4 @@
+import { assistantFromEnv } from "./suggest";
 import { startMaintenance } from "./reminders";
 import { botClient } from "./bot";
 import { chatFromEnv } from "./chat";
@@ -9,13 +10,7 @@ const db = connect(process.env.DATABASE_URL ?? "");
 const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const chat = chatFromEnv();
 const stars = starsFromEnv(token);
-const app = await createServer(
-  db,
-  token,
-  stars,
-  undefined, // Keep external AI disabled for this release.
-  chat,
-);
+const app = await createServer(db, token, stars, assistantFromEnv(token), chat);
 const dist = process.env.FINLAD_WEB_DIST;
 if (dist) app.useStaticAssets(dist, { dotfiles: "deny", index: "index.html" });
 await app.listen(3100, dist ? "0.0.0.0" : "127.0.0.1");

@@ -112,3 +112,32 @@ async function choose(
     .strict()
     .parse(JSON.parse(content[0].text)).suggestion;
 }
+
+// No Telegram metadata, filenames, account identifiers or transaction history.
+export function transcriber(
+  key: string,
+  model: string,
+  request: typeof fetch = fetch,
+) {
+  return async (clip: Blob) => {
+    const data = new FormData();
+    data.set("file", clip, "voice.ogg");
+    data.set("model", model);
+    data.set("language", "ru");
+    data.set("response_format", "json");
+    const result = await request(
+      "https://api.openai.com/v1/audio/transcriptions",
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer " + key },
+        body: data,
+        signal: AbortSignal.timeout(14000),
+        redirect: "error",
+      },
+    );
+    if (!result.ok) throw Error("Transcription unavailable");
+    return z
+      .object({ text: z.string().trim().min(1).max(140) })
+      .parse(await result.json()).text;
+  };
+}

@@ -65,6 +65,8 @@ export function security(secret?: string) {
       "/api/billing/invoice",
       "/api/billing/renewal",
       "/api/account/delete",
+      "/api/shortcut",
+      "/api/shortcut/key",
       "/api/family",
     ].includes(path);
     if (

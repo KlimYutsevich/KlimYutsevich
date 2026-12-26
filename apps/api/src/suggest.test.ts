@@ -66,3 +66,40 @@ test("Month review accepts only categorical signals and returns a whitelisted fo
   expect(await ask(signals)).toBe("limit");
   await expect(ask(signals)).rejects.toThrow();
 });
+
+import { transcriber } from "@finlad/ai";
+import { voiceFile, maxVoiceBytes } from "./bot";
+
+test("Voice download stays on Telegram, checks the stream limit and uploads only a renamed Ogg clip", async () => {
+  let path = "voice/file_42.oga",
+    data = new Uint8Array(Buffer.from("OggS----OpusHead"));
+  const request: typeof fetch = async (url, init) => {
+    expect(init?.redirect).toBe("error");
+    if (String(url).endsWith("/getFile"))
+      return Response.json({ ok: true, result: { file_path: path } });
+    expect(url).toBe("https://api.telegram.org/file/bottest/voice/file_42.oga");
+    return new Response(data);
+  };
+  const load = () => voiceFile("test", "private-id", false, request);
+  const read = transcriber("test", "test", async (url, init) => {
+    expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
+    const form = init?.body as FormData;
+    expect((form.get("file") as File).name).toBe("voice.ogg");
+    expect(form.get("language")).toBe("ru");
+    expect([...form.keys()]).toEqual([
+      "file",
+      "model",
+      "language",
+      "response_format",
+    ]);
+    return Response.json({ text: " кофе 250 " });
+  });
+  expect(await read(await load())).toBe("кофе 250");
+  data = new Uint8Array(maxVoiceBytes + 1);
+  data.set(Buffer.from("OggS----OpusHead"));
+  await expect(load()).rejects.toThrow();
+  data = new Uint8Array(20);
+  await expect(load()).rejects.toThrow();
+  path = "voice/../../bad.ogg";
+  await expect(load()).rejects.toThrow();
+});

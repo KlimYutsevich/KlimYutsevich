@@ -30,3 +30,31 @@ test("Local draft suggests only a single unambiguous category", () => {
   expect(localSuggestion("зарплата")).toBe("salary");
   expect(localSuggestion("кофе и такси")).toBe("unknown");
 });
+test("Dictation keeps one amount exact and rejects multiple operations or partial numerals", () => {
+  expect(parsePhrase("Такси двести пятьдесят.", "RUB")).toEqual({
+    description: "Такси",
+    amount: 25000,
+  });
+  expect(
+    parsePhrase("Я потратила сто двадцать рублей пять копеек на кофе.", "RUB"),
+  ).toEqual({ description: "кофе", amount: 12005 });
+  expect(parsePhrase("Зарплата сорок две тысячи триста", "KZT")?.amount).toBe(
+    4230000,
+  );
+  expect(parsePhrase("Кофе за 25 BYN", "BYN")).toEqual({
+    description: "Кофе",
+    amount: 2500,
+  });
+  for (const input of [
+    "такси 15 тысяч",
+    "кофе 250 и такси сто",
+    "сто сто такси",
+    "два три кофе",
+    "десять копеек кофе",
+    "зарплата один миллион",
+    "кофе сто рублей 123 копейки",
+    "вчера такси 300",
+    "кофе двести долларов",
+  ])
+    expect(parsePhrase(input, "RUB")).toBeNull();
+});

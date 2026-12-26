@@ -1,21 +1,20 @@
 import { botLink } from "./audience";
-import { randomInt, randomUUID } from "node:crypto";
+import { answer, money, clean, parseDraft, writeDraft } from "./draft";
+import type { Assistant } from "./suggest";
+import { capture, voiceSchema, aiHelp } from "./capture";
 import { z } from "zod";
 import { emptyJson, type Database, type Transaction } from "@finlad/database";
 import {
   type Currency,
   balances,
   dayKey,
-  decimal,
   finished,
   forecast,
   localSuggestion,
   nextDue,
   creditDue,
-  parsePhrase,
   planRows,
   remaining,
-  suggestionFields,
 } from "@finlad/finance";
 import { ensurePerson } from "./auth";
 import { lockSpace, mutateInside, readSpace } from "./workspaces";
@@ -49,7 +48,8 @@ const incoming = z.object({
   date: z.int().positive(),
   from: z.object({ id: z.int().positive(), is_bot: z.literal(false) }),
   chat: z.object({ id: z.int().positive(), type: z.literal("private") }),
-  text: z.string().min(1).max(4096),
+  text: z.string().min(1).max(4096).optional(),
+  voice: voiceSchema.optional(),
 });
 const draftSchema = z.object({
   id: z.uuid(),
@@ -66,30 +66,9 @@ const help = [
   "FinLad · Личный и семейный бюджет",
   "Напиши «кофе 250», «зарплата 85000» или «+ 1500 подработка». Проверь черновик и подтверди его кнопкой. Запись появится и в приложении.",
   "По умолчанию бюджет личный. Для общего добавь «семья» в начале, например «семья продукты 45,90». При нескольких счетах укажи номер, например «@2 такси 300».",
-  "/balance — баланс и номера счетов\n/today — доступно на день\n/history — последние операции\n/plan — цели и платежи\n/plus — подписка\n/cancel — отменить черновик\n/invite — пригласить друга\n/reminders — напоминания\n/stop — отключить напоминания\n/id — мой ID\n/support — помощь\n/privacy — данные\n/ai — ИИ в разработке",
+  "/balance — баланс и номера счетов\n/today — доступно на день\n/history — последние операции\n/plan — цели и платежи\n/plus — подписка\n/cancel — отменить черновик\n/invite — пригласить друга\n/reminders — напоминания\n/stop — отключить напоминания\n/id — мой ID\n/support — помощь\n/privacy — данные\n/ai — голос и разбор фразы",
   "Для общих отчётов добавь «семья» после команды. Сообщения остаются в Telegram. Не отправляй номера карт и пароли.",
 ].join("\n\n");
-function money(amount: number, currency: Currency) {
-  const [whole, cents] = decimal(Math.abs(amount), currency).split(",");
-  return (
-    (amount < 0 ? "−" : "") +
-    BigInt(whole).toLocaleString("ru") +
-    (Number(cents) ? "," + cents : "") +
-    " " +
-    currency
-  );
-}
-function clean(label: string) {
-  return label
-    .replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, " ")
-    .trim();
-}
-function accounts(book: Book) {
-  return book.accounts
-    .slice(0, 20)
-    .map((a, i) => "@" + (i + 1) + " · " + clean(a.name) + " · " + a.currency)
-    .join("\n");
-}
 function report(book: Book, command: string) {
   const group = book.accounts[0].group;
   const label = group === "family" ? "Семья" : "Личное";
@@ -226,51 +205,22 @@ export async function chatReply(
   options: ChatOptions,
   stars: Stars | undefined,
   notify: (spaceId: string) => Promise<void>,
+  assistant?: Assistant,
 ) {
   const parsed = incoming.safeParse(raw);
   if (!parsed.success) return { ok: true };
   const m = parsed.data;
   if (m.chat.id !== m.from.id || Math.abs(Date.now() / 1000 - m.date) > 600)
     return { ok: true };
-  const text = m.text
+  if (!!m.text === !!m.voice) return { ok: true };
+  const text = (m.text ?? "")
     .trim()
     .replace(/^\/(\w+)@\w+/, "/$1")
     .replace(/\s+/gu, " ");
   const lower = text.toLowerCase();
   const telegramId = String(m.from.id);
   function reply(text: string, code?: string, open: boolean | "plus" = false) {
-    const reply_markup = code
-      ? {
-          keyboard: [[{ text: "Записать " + code }, { text: "Отмена" }]],
-          resize_keyboard: true,
-          one_time_keyboard: true,
-        }
-      : open && options.base
-        ? {
-            inline_keyboard: [
-              [
-                {
-                  text:
-                    open === "plus" ? "Открыть FinLad Plus" : "Открыть FinLad",
-                  web_app: {
-                    url:
-                      open === "plus"
-                        ? new URL("/?view=plus", options.base).href
-                        : options.base,
-                  },
-                },
-              ],
-            ],
-          }
-        : { remove_keyboard: true };
-    return {
-      method: "sendMessage",
-      chat_id: m.chat.id,
-      text,
-      protect_content: true,
-      link_preview_options: { is_disabled: true },
-      reply_markup,
-    };
+    return answer(m.chat.id, text, code, options.base, open);
   }
   if (/^\/(terms|support|paysupport|privacy)$/.test(lower)) {
     return reply(
@@ -285,7 +235,24 @@ export async function chatReply(
     );
   }
   if (lower === "/id") return reply("Твой Telegram ID · " + telegramId);
-  if (lower === "/ai" || lower === "ии") return reply("ИИ · В разработке");
+  if (m.voice || lower.startsWith("/ai ")) {
+    if (!assistant || (m.voice && !assistant.voice))
+      return reply("ИИ · В разработке. Напиши «кофе 250».");
+    return capture(
+      db,
+      {
+        kind: "chat",
+        telegramId,
+        messageId: m.message_id,
+        voice: m.voice,
+        text: text.slice(4),
+      },
+      assistant,
+      stars,
+    );
+  }
+  if (lower === "/ai" || lower === "ии")
+    return reply(assistant ? aiHelp : "ИИ · В разработке");
   if (lower === "/help" || lower === "помощь")
     return reply(help, undefined, true);
   const start = /^\/start(?: |$)/.test(lower);
@@ -308,13 +275,27 @@ export async function chatReply(
     await tx.chatState.upsert({
       where: { personId },
       create: { personId, lastMessage: m.message_id },
-      update: { lastMessage: m.message_id },
+      update: { lastMessage: m.message_id, captureId: null },
     });
     if (!start)
       await tx.person.update({
         where: { id: personId },
         data: { lastActive: new Date(), botStarted: true },
       });
+    if (lower === "/ai_on" || lower === "/ai_off") {
+      const enable = lower === "/ai_on";
+      if (enable && !assistant) return reply("ИИ · В разработке");
+      await tx.person.update({
+        where: { id: personId },
+        data: { aiConsent: enable },
+      });
+      await clear(tx, personId);
+      return reply(
+        enable
+          ? "ИИ включён. Отправь голосовое до 30 секунд или напиши «/ai такси 300». Перед записью проверь черновик. Отключить — /ai_off."
+          : "Распознавание отключено, черновик удалён.",
+      );
+    }
     if (lower === "/stop") {
       await tx.person.update({
         where: { id: personId },
@@ -467,70 +448,18 @@ export async function chatReply(
     if (Object.hasOwn(commands, body.toLowerCase()))
       return reply(report(book, commands[body.toLowerCase()]));
     await clear(tx, personId);
-    const match = body.match(
-      /^(?:@(\d+) )?(?:(\/income |\/expense |\+|-))?(.+)$/i,
+    const parsedDraft = parseDraft(body, book.accounts, shared);
+    if ("error" in parsedDraft) return reply(parsedDraft.error);
+    const draft = await writeDraft(
+      tx,
+      personId,
+      spaceId,
+      space.revision,
+      shared,
+      parsedDraft,
+      localSuggestion(parsedDraft.draft.description),
     );
-    if (!match || body.length > 140)
-      return reply("Пример записи — кофе 250. Все команды в /help.");
-    const [, number, prefix, phrase] = match;
-    const candidates = book.accounts.filter(
-      (a, i) =>
-        (!number || i + 1 === Number(number)) &&
-        parsePhrase(phrase, a.currency),
-    );
-    if (candidates.length > 1)
-      return reply(
-        "Уточни счёт, например «" +
-          (shared ? "семья " : "") +
-          "@1 кофе 250».\n" +
-          accounts(book),
-      );
-    const account = candidates[0];
-    if (!account || phrase.startsWith("/"))
-      return reply(
-        "Укажи одно описание и сумму в валюте счёта, например «такси 240,50». Переводы и долги доступны в приложении.\n" +
-          accounts(book),
-      );
-    const draft = parsePhrase(phrase, account.currency)!;
-    const guess = localSuggestion(draft.description);
-    const [suggested, category] =
-      suggestionFields[guess === "unknown" ? "expense" : guess];
-    const income = prefix
-      ? ["+", "/income"].includes(prefix.trim().toLowerCase())
-      : suggested === "income";
-    const amount = income ? draft.amount : -draft.amount;
-    const label = income === (suggested === "income") ? category : "Другое";
-    const code = randomInt(100000, 1000000).toString();
-    await tx.chatState.update({
-      where: { personId },
-      data: {
-        expires: new Date(Date.now() + 300000),
-        draft: {
-          id: randomUUID(),
-          spaceId,
-          revision: space.revision,
-          accountId: account.id,
-          amount,
-          category: label,
-          note: draft.description,
-          code,
-        },
-      },
-    });
-    return reply(
-      [
-        "Черновик · " +
-          (shared ? "Семья" : "Личное") +
-          " · " +
-          clean(account.name),
-        (income ? "Доход +" : "Расход ") + money(amount, account.currency),
-        label + " · " + draft.description,
-        "Подтверди кнопкой или напиши «да " +
-          code +
-          "» в течение 5 минут. Для отмены — /cancel.",
-      ].join("\n"),
-      code,
-    );
+    return reply(draft.text, draft.code);
   });
   if (changed) await notify(changed);
   return response;

@@ -11,6 +11,10 @@ let origin: string;
 const invoices: Record<string, unknown>[] = [];
 const commands: { method: string; params: Record<string, unknown> }[] = [];
 let allowRenewal = true;
+const transcribe = vi.fn(
+  async (_id: string) => "электричка двести пятьдесят рублей",
+);
+const descriptions: string[] = [];
 const stars = {
   async bot(method: string, params: Record<string, unknown>) {
     commands.push({ method, params });
@@ -31,8 +35,10 @@ const stars = {
 beforeAll(async () => {
   app = await createServer(db, key, stars, {
     daily: 1,
+    voice: transcribe,
     review: async () => "category",
     classify: async (description) => {
+      descriptions.push(description);
       if (description !== "электричка") throw new Error("Unexpected input");
       return "transport";
     },
@@ -849,7 +855,7 @@ test("Private chat drafts are scoped, confirmed once, expire and respect live re
   expect((await send("/history")).text).toContain("Кафе");
   expect((await send("/today")).text).toContain("На день");
   expect((await send("/plan")).text).toContain("пока нет");
-  expect((await send("/ai")).text).toContain("В разработке");
+  expect((await send("/ai")).text).toContain("/ai_on");
   const offer = await send("/plus");
   expect(offer.reply_markup.inline_keyboard[0][0].web_app.url).toBe(
     "https://example.org/?view=plus",
@@ -909,7 +915,11 @@ test("Private chat drafts are scoped, confirmed once, expire and respect live re
   expect((await shared()).entries).toHaveLength(1);
 }, 40000);
 
-async function telegramText(id: number, text: string, message_id: number) {
+async function telegramText(
+  id: number,
+  text: string | { file_id: string; duration: number },
+  message_id: number,
+) {
   const result = await fetch(origin + "/api/telegram", {
     method: "POST",
     headers: {
@@ -922,7 +932,7 @@ async function telegramText(id: number, text: string, message_id: number) {
         date: Math.floor(Date.now() / 1000),
         from: { id, is_bot: false },
         chat: { id, type: "private" },
-        text,
+        ...(typeof text === "string" ? { text } : { voice: text }),
       },
     }),
   });
@@ -1360,3 +1370,131 @@ test("Shopping merges independent commands under the space lock, with replay pro
     { id: milk.id, name: "Молоко", done: false },
   ]);
 });
+
+async function paidProfile(id: number) {
+  const token = await start(id);
+  await telegramText(id, "/start", 1);
+  const person = await db.person.findUniqueOrThrow({
+    where: { telegramId: String(id) },
+  });
+  await db.starOrder.create({
+    data: {
+      personId: person.id,
+      price: 50,
+      checkout: randomUUID(),
+      charges: {
+        create: { id: randomUUID(), expires: new Date(Date.now() + 86400000) },
+      },
+    },
+  });
+  return token;
+}
+
+test("Voice and AI text need consent and Plus, share quota, and only the owner can confirm once", async () => {
+  const id = 8851,
+    clip = { file_id: "clip", duration: 5 };
+  const token = await paidProfile(id);
+  const send = (input: string | typeof clip, n: number) =>
+    telegramText(id, input, n);
+  expect((await send(clip, 2)).text).toContain("/ai_on");
+  await send("/ai_on", 3);
+  expect((await send({ ...clip, duration: 31 }, 4)).text).toContain(
+    "30 секунд",
+  );
+  expect(transcribe).not.toHaveBeenCalled();
+  const response = await send(clip, 5);
+  expect(response.text).toContain("Транспорт");
+  expect(response.text).toContain("250 RUB");
+  expect(descriptions.at(-1)).toBe("электричка");
+  expect(await send(clip, 5)).toEqual({ ok: true });
+  expect(transcribe).toHaveBeenCalledTimes(1);
+  expect((await personal(token)).entries).toHaveLength(0);
+  const confirm = response.reply_markup.keyboard[0][0].text;
+  expect((await send(confirm, 6)).text).toContain("Записано");
+  await send(confirm, 7);
+  expect(
+    (await personal(token)).entries.map((e: { amount: number }) => e.amount),
+  ).toEqual([-25000]);
+  expect((await send("/ai электричка 128", 8)).text).toContain("Лимит");
+  await send("/ai_off", 9);
+  expect((await send(clip, 10)).text).toContain("/ai_on");
+  await telegramText(8852, "/start", 1);
+  await telegramText(8852, "/ai_on", 2);
+  expect((await telegramText(8852, clip, 3)).text).toContain("Plus");
+  expect(transcribe).toHaveBeenCalledTimes(1);
+  await paidProfile(8853);
+  await telegramText(8853, "/ai_on", 2);
+  expect((await telegramText(8853, "/ai электричка 128", 3)).text).toContain(
+    "Транспорт",
+  );
+}, 30000);
+
+test("Cancel during transcription supersedes the pending draft and prevents classification", async () => {
+  const id = 8854,
+    token = await paidProfile(id);
+  await telegramText(id, "/ai_on", 2);
+  let ready!: () => void, complete!: (value: string) => void;
+  const started = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  const finish = new Promise<string>((resolve) => {
+    complete = resolve;
+  });
+  transcribe.mockImplementationOnce(async () => {
+    ready();
+    return finish;
+  });
+  const count = descriptions.length;
+  const pending = telegramText(id, { file_id: "slow", duration: 3 }, 3);
+  await started;
+  await telegramText(id, "/cancel", 4);
+  complete("электричка 30");
+  expect(await pending).toEqual({ ok: true });
+  expect(descriptions).toHaveLength(count);
+  expect((await personal(token)).entries).toHaveLength(0);
+}, 30000);
+
+test("A scoped shortcut sends only a private draft, keys rotate, expire and never read ledger data", async () => {
+  const id = 8855,
+    token = await start(id);
+  const issue = async (enable = true) =>
+    call("shortcut/key", token, { enable });
+  expect((await issue()).status).toBe(409);
+  await telegramText(id, "/start", 1);
+  const a = await (await issue()).json();
+  const phrase = { text: "кофе сто рублей пятьдесят копеек" };
+  expect((await call("profile", a.key)).status).toBe(401);
+  expect((await call("shortcut", token, phrase)).status).toBe(401);
+  expect(
+    (await call("shortcut", a.key, { ...phrase, spaceId: randomUUID() }))
+      .status,
+  ).toBe(400);
+  const b = await (await issue()).json();
+  expect((await call("shortcut", a.key, phrase)).status).toBe(401);
+  expect(
+    JSON.stringify(await (await call("profile", token)).json()),
+  ).not.toContain(b.key);
+  const result = await call("shortcut", b.key, phrase);
+  expect(await result.json()).toEqual({
+    message: "Проверь сообщение в Telegram.",
+  });
+  const draft = commands.at(-1)!;
+  expect(draft.method).toBe("sendMessage");
+  expect(draft.params.chat_id).toBe(id);
+  expect(draft.params.text).toContain("100,50 RUB");
+  expect((await personal(token)).entries).toHaveLength(0);
+  expect((await call("shortcut", b.key, phrase)).status).toBe(429);
+  const confirm = (
+    draft.params.reply_markup as { keyboard: { text: string }[][] }
+  ).keyboard[0][0].text;
+  await telegramText(id, confirm, 2);
+  expect((await personal(token)).entries[0].amount).toBe(-10050);
+  await issue(false);
+  expect((await call("shortcut", b.key, phrase)).status).toBe(401);
+  const c = await (await issue()).json();
+  await db.person.update({
+    where: { telegramId: String(id) },
+    data: { shortcutUntil: new Date(0) },
+  });
+  expect((await call("shortcut", c.key, phrase)).status).toBe(401);
+}, 30000);

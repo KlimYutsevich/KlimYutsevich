@@ -56,6 +56,7 @@ export async function registerStars(env, request = fetch) {
     ["today", "Доступно на день"],
     ["history", "Последние операции"],
     ["plan", "Платежи и цели"],
+    ["ai", "Голос и ввод фразой"],
     ["cancel", "Отменить черновик"],
     ["plus", "Подписка Plus"],
     ["invite", "Ссылка для друзей"],
