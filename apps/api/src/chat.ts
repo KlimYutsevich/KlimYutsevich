@@ -69,7 +69,14 @@ const help = [
   "/balance — баланс и номера счетов\n/today — доступно на день\n/history — последние операции\n/plan — цели и платежи\n/plus — подписка\n/cancel — отменить черновик\n/invite — пригласить друга\n/reminders — напоминания\n/stop — отключить напоминания\n/id — мой ID\n/support — помощь\n/privacy — данные\n/ai — голос и разбор фразы",
   "Для общих отчётов добавь «семья» после команды. Сообщения остаются в Telegram. Не отправляй номера карт и пароли.",
 ].join("\n\n");
-function report(book: Book, command: string) {
+function report(book: Book, command: string, zone: string) {
+  const localDate = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
   const group = book.accounts[0].group;
   const label = group === "family" ? "Семья" : "Личное";
   const rows = [...book.entries, ...planRows(book.plans, group)].sort(
@@ -105,7 +112,7 @@ function report(book: Book, command: string) {
         .slice(0, 8)
         .map(
           (r) =>
-            dayKey(new Date(r.time)) +
+            localDate.format(r.time) +
             " · " +
             clean(r.category) +
             " · " +
@@ -148,14 +155,15 @@ function report(book: Book, command: string) {
         .join("\n") || "Активных планов пока нет.")
     );
   }
-  const now = new Date(),
-    month = dayKey(now).slice(0, 7);
+  const date = localDate.format(new Date());
+  const now = new Date(date + "T12:00:00"),
+    month = date.slice(0, 7);
   return (
     label +
     " · " +
-    dayKey(now) +
+    date +
     " (" +
-    Intl.DateTimeFormat().resolvedOptions().timeZone +
+    zone +
     ")\n" +
     statements
       .map((s) => {
@@ -169,7 +177,7 @@ function report(book: Book, command: string) {
               !("principal" in r && r.principal) &&
               r.amount < 0 &&
               currency(r.accountId) === s.currency &&
-              dayKey(new Date(r.time)).startsWith(month),
+              localDate.format(r.time).startsWith(month),
           )
           .reduce((acc, r) => acc - r.amount, 0);
         const result = forecast(
@@ -326,7 +334,7 @@ export async function chatReply(
           (person.daily ? "включено" : "выключено") +
           ". Сроки по плану " +
           (person.remind ? "включены" : "выключены") +
-          ". В приложении открой настройки и выбери время. Для отключения отправь /stop.",
+          ". В приложении открой «Профиль → Напоминания» и выбери время. Для отключения отправь /stop.",
         undefined,
         true,
       );
@@ -446,7 +454,15 @@ export async function chatReply(
       план: "plan",
     };
     if (Object.hasOwn(commands, body.toLowerCase()))
-      return reply(report(book, commands[body.toLowerCase()]));
+      return reply(
+        report(
+          book,
+          commands[body.toLowerCase()],
+          person.remind || person.daily
+            ? person.zone
+            : Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ),
+      );
     await clear(tx, personId);
     const parsedDraft = parseDraft(body, book.accounts, shared);
     if ("error" in parsedDraft) return reply(parsedDraft.error);

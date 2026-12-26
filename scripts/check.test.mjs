@@ -79,3 +79,18 @@ test("On a local demo check only the local API", async () => {
   });
   assert.equal(result.ok, true);
 });
+test("AI diagnostic checks configuration only and never echoes provider keys", async () => {
+  const api = async (url) => {
+    assert.equal(url, "http://127.0.0.1:3100/api/health");
+    return Response.json({ ok: true });
+  };
+  const ai = {
+    FINLAD_AI_ENABLED: "1",
+    OPENAI_MODEL: "test",
+    FINLAD_AI_DAILY: "10",
+  };
+  assert.equal((await check(ai, api)).ok, false);
+  const result = await check({ ...ai, OPENAI_API_KEY: "secret-fixture" }, api);
+  assert.equal(result.ok, true);
+  assert.ok(!JSON.stringify(result).includes("secret-fixture"));
+});

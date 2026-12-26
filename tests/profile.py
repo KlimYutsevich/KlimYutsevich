@@ -70,7 +70,7 @@ with sync_playwright() as pw:
     expect(page.locator("#new-plan")).to_be_visible()
     panel=page.locator("#settings-panel")
     page.click("#settings")
-    expect(panel.get_by_text("В разработке")).to_be_visible()
+    expect(panel.get_by_text("Диктовка")).to_be_visible()
     expect(button("Админ-панель")).to_have_count(0)
     fits()
     panel.get_by_text("Напоминания").click()

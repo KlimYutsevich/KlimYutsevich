@@ -329,3 +329,77 @@ label.currency-confirm {
 .plus-off { padding:18px }
 .plus-off h3 { margin:10px 0 }
 .plus-off p { font-size:15px; margin-top:12px; line-height:1.45; color:#526179 }
+
+/* An always reachable purchase entry. No extra bottom bar. */
+header { position:sticky; top:var(--top); z-index:3; padding:7px 0; margin-top:-7px; background:#f5f6faf2; backdrop-filter:blur(16px) }
+header:before { content:""; position:absolute; inset:calc(0px - var(--top)) -3px 100%; background:#f5f6fa }
+.plus-chip { display:flex; flex:none; gap:5px; align-items:center; min-height:36px; border-radius:16px; padding:0 12px; color:#674307; background:linear-gradient(112deg,#fff1ce,#ffe4a6); font-size:13px; white-space:nowrap; margin-left:auto }
+.plus-chip svg { color:#b97006 }
+.plus-chip ~ #family-menu, .plus-chip ~ #award { margin-left:0 }
+header:has(.plus-chip) #family-menu { font-size:0; gap:0; width:42px; height:42px; background:white; border-radius:50%; justify-content:center; flex:none }
+header:has(.plus-chip) #family-menu svg { width:21px; height:21px }
+#settings { color:var(--blue) }
+@media(max-width:370px) {
+  header { gap:5px }
+  header > svg { width:29px; height:29px }
+  header strong { font-size:19px }
+  header > small { font-size:11px; padding:4px 5px }
+  .plus-chip { padding:0 9px; gap:4px; font-size:12px }
+}
+@media(max-width:329px) {
+  header:has(#settings) > svg { display:none }
+}
+.habit { background:linear-gradient(115deg,#143fbb,#2366ed 65%,#4284ff); color:white; padding:18px; border-radius:23px; margin:0 0 15px; text-align:left }
+.habit-info, .habit-days { display:flex; align-items:center; gap:14px }
+.habit-info b { display:block; font-size:21px; margin:3px 0; letter-spacing:-.45px }
+.habit-info small, .habit-info span { font-size:13px; color:#e7f2ff }
+.habit-dial { position:relative; flex:none; width:62px; height:62px; display:grid; place-items:center; color:#ffdd85 }
+.habit-dial svg:first-child { width:100%; position:absolute; inset:0; transform:rotate(-90deg); fill:none; stroke:#ffffff40; stroke-width:5 }
+.habit-dial circle+circle { stroke:#85ffde; stroke-linecap:round }
+.habit-days { margin-top:17px; gap:4px; justify-content:space-between; text-align:center; font-size:12px; color:#eef6ff }
+.habit-days span { margin-top:6px; border-radius:50%; background:#fff2; display:grid; width:25px; height:25px; place-items:center }
+.habit-days [data-active=true] span { background:#98f7de; color:#144584 }
+.habit-days div:last-child span { outline:1.5px solid white; outline-offset:2px }
+.habit-days [data-active=false] span:after { content:""; width:4px; height:4px; background:#dcecff; border-radius:50% }
+#quick .heading { gap:10px }
+#quick .heading .text-button { margin-left:auto; font-size:14px }
+#quick .close { flex:none; margin:0 }
+.phrase-tip { display:grid; grid-template-columns:auto 1fr; gap:8px; line-height:1.4; font-size:14px; color:#475e83 }
+.phrase-tip svg { color:var(--blue) }
+.phrase-tip div { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px; margin-top:5px }
+.phrase-tip button { background:#edf3ff; border-radius:14px; color:#194fc0; min-height:37px; padding:0 12px; font-size:13px }
+.receipt { overflow-wrap:anywhere; border-radius:20px; background:linear-gradient(135deg,#edf4ff 0%,#e0eeff 56%,#dce8ff); padding:14px; font-variant-numeric:tabular-nums }
+.receipt-row, .receipt-daily > div, .receipt-footer { display:flex; align-items:center; gap:10px }
+.receipt-row i { background:#fff; border-radius:13px; width:41px; height:41px; flex:none; color:var(--blue) }
+.receipt-row b { font-size:15px }
+.receipt-row strong { margin-left:auto; text-align:right; font-size:20px; min-width:30%; letter-spacing:-.5px }
+.receipt-row .gain { color:var(--green) }
+.receipt small, .receipt-footer { color:#435d7e; display:block; margin-top:3px; font-size:13px }
+.receipt-daily { border-block:1px dashed #a9c5e1; padding:12px 0; margin:14px 0 }
+.receipt-daily > div { gap:7px; margin-top:6px; flex-wrap:wrap; color:#435d7e; font-size:15px }
+.receipt-daily b { color:#134fc8; font-size:21px; letter-spacing:-.6px }
+.receipt-footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px }
+.receipt-footer b { color:#162c51; font-size:14px }
+@media(prefers-reduced-motion:no-preference) {
+  .habit-dial circle+circle { animation:dial-in 700ms ease-out }
+  .receipt, .habit-days [data-active=true] span { animation:lift-in 340ms cubic-bezier(.15,.83,.3,1) }
+  #predicted-daily { animation:lift-in 190ms ease-out }
+  @keyframes dial-in { from { stroke-dashoffset:100 } }
+  @keyframes lift-in { from { opacity:.45; transform:translateY(7px) scale(.97) } }
+}
+@media(max-width:370px) {
+  #quick .heading h2 { font-size:18px }
+  .receipt { padding:12px }
+  .receipt-row i { width:32px; height:32px }
+  .receipt-row strong { font-size:17px }
+  .habit-info b { font-size:18px }
+  .habit { padding:15px }
+  .habit-dial { width:54px; height:54px }
+}
+.loading-entry { position:fixed; bottom:calc(80px + var(--safe)); left:50%; transform:translateX(-50%); background:white; padding:12px; border-radius:16px; z-index:4 }
+.demo-award { display:block; font-size:14px; text-align:center }
+.profile-buy { color:#185bea; font-size:14px; padding:6px; flex:none }
+@media(max-width:370px) {
+  .budget-start { font-size:14px; padding:12px; gap:6px }
+  .home-ai { padding:0 12px; font-size:14px }
+}

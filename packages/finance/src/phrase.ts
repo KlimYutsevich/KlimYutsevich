@@ -56,6 +56,19 @@ const symbols: Record<string, Currency> = {
   "₼": "AZN",
   "֏": "AMD",
 };
+const unitNames: [RegExp, Currency][] = [
+  [/^руб(ль|ли|лей|ля)?$/iu, "RUB"],
+  [/^доллар(а|ов)?$/iu, "USD"],
+  [/^евро$/iu, "EUR"],
+  [/^тенге$/iu, "KZT"],
+  [/^сом(а|ов)?$/iu, "KGS"],
+  [/^сум(а|ов)?$/iu, "UZS"],
+  [/^сомони$/iu, "TJS"],
+  [/^грив(на|ны|ен|ну)$/iu, "UAH"],
+  [/^драм(а|ов)?$/iu, "AMD"],
+  [/^ле(й|я|ев)$/iu, "MDL"],
+  [/^лари$/iu, "GEL"],
+];
 export function parsePhrase(raw: string, currency: Currency) {
   const words = spokenWords(raw);
   if (!words) return null;
@@ -76,16 +89,11 @@ export function parsePhrase(raw: string, currency: Currency) {
       const code = currencySchema.safeParse(word.toUpperCase());
       const unit = code.success
         ? code.data
-        : (symbols[word] ??
-          (/^руб(ль|ли|лей|ля)?$/i.test(word)
-            ? "RUB"
-            : /^доллар(а|ов)?$/i.test(word)
-              ? "USD"
-              : /^евро$/i.test(word)
-                ? "EUR"
-                : /^тенге$/i.test(word)
-                  ? "KZT"
-                  : undefined));
+        : (symbols[word] ?? unitNames.find(([rule]) => rule.test(word))?.[1]);
+      if (/^манат(а|ов)?$/iu.test(word)) {
+        if (currency !== "AZN" && currency !== "TMT") mismatch = true;
+        return " ";
+      }
       if (!unit) return word;
       if (unit !== currency) mismatch = true;
       return " ";

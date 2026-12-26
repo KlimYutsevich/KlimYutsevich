@@ -387,6 +387,7 @@ export function Remote({ api }: { api: Api }) {
           <>
             <FamilyPanel family={family} send={send} />
             <Profile
+              entries={book.entries}
               replay={() => setTour(true)}
               request={request}
               personal={spaces.find((s) => s.kind === "personal")!}

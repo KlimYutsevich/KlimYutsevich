@@ -86,7 +86,7 @@ case "$mode" in
     printf '%s\n' 'Список администраторов заменён. Открой настройки в Mini App заново.'
     ;;
   backup)
-    compose up --wait -d db
+    compose up --wait -d db >&2
     mkdir -p .backups
     temp=$(mktemp .backups/pending.XXXXXX)
     trap 'if [[ -f "$temp" ]]; then unlink "$temp"; fi' EXIT

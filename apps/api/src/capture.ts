@@ -231,12 +231,15 @@ export async function capture(
     try {
       phrase = await ai!.voice!(source.voice.file_id);
     } catch {
+      if (!(await active())) return { ok: true };
       return answer(
         chatId,
         "Не удалось разобрать голосовое. Напиши, например, «кофе 250». Ничего не записано.",
       );
     }
   }
+  if (source.kind === "chat" && source.voice && !(await active()))
+    return { ok: true };
   phrase = phrase.trim().replace(/\s+/gu, " ");
   if (/(?:^| )семья(?: |$)|\//iu.test(phrase))
     return answer(

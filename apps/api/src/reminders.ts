@@ -36,6 +36,18 @@ export async function sendReminders(
         deletedAt: null,
         ...(cursor ? { id: { gt: cursor } } : {}),
       },
+      select: {
+        id: true,
+        telegramId: true,
+        zone: true,
+        remind: true,
+        daily: true,
+        lastDaily: true,
+        lastDigest: true,
+        remindFamily: true,
+        remindHour: true,
+        remindLead: true,
+      },
       take: 100,
       orderBy: { id: "asc" },
     });

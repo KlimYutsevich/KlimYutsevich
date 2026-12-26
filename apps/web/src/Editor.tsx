@@ -1,5 +1,5 @@
 import { AppearancePicker, categoryIcon } from "./Appearance";
-import { QuickEntry, type Classify } from "./QuickEntry";
+import { QuickEntry, type Classify, type Preview } from "./QuickEntry";
 import { useWriter } from "./writer";
 import { useState, useRef, useLayoutEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -24,6 +24,7 @@ import { money } from "./money";
 
 interface Props {
   initialQuick?: boolean;
+  preview?: Preview;
   group: Group;
   preferred: Currency;
   classify?: Classify;
@@ -37,6 +38,7 @@ interface Props {
 
 export function Editor({
   initialQuick = false,
+  preview,
   preferred,
   classify,
   group,
@@ -123,8 +125,10 @@ export function Editor({
   const received = exchange ? parseAmount(credited, target) : null;
   useLayoutEffect(() => {
     dialog.current?.showModal();
-    if (!original) setFocus("amount");
-  }, [original, setFocus]);
+    if (initialQuick)
+      dialog.current?.querySelector<HTMLInputElement>("#phrase")?.focus();
+    else if (!original) setFocus("amount");
+  }, [original, setFocus, initialQuick]);
 
   async function commit(change: Change) {
     if (saving.current) return;
@@ -220,6 +224,9 @@ export function Editor({
     >
       {quick ? (
         <QuickEntry
+          account={wallets.find((w) => w.id === accountId)?.name}
+          close={() => dialog.current?.close()}
+          preview={source === preferred ? preview : undefined}
           currency={source}
           classify={classify}
           back={() => setQuick(false)}

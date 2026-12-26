@@ -1,3 +1,5 @@
+import { Habit } from "./Habit";
+import { habit } from "./streak";
 import type { ReviewMonth } from "@finlad/finance";
 import { categoryIcon, Tile } from "./Appearance";
 import { haptic } from "./telegram";
@@ -26,6 +28,8 @@ import {
   House,
   Plus,
   Trophy,
+  UserRound,
+  Mic,
 } from "lucide-react";
 import type { Entry, Group, Account } from "@finlad/finance";
 import {
@@ -38,13 +42,21 @@ import {
   type Action,
 } from "./demo";
 import { money } from "./money";
-import { quote, dayKey, finished, type Currency } from "@finlad/finance";
+import {
+  forecast,
+  quote,
+  dayKey,
+  finished,
+  type Currency,
+} from "@finlad/finance";
 import { Budgets } from "./Budgets";
 import { activity, monthKey, monthlyPlan } from "./analytics";
 import { InstallGuide, InstallHint, useHomeScreen } from "./HomeScreen";
 import { Setup } from "./Setup";
 import { Accounts } from "./Accounts";
-import { Editor } from "./Editor";
+const Editor = lazy(() =>
+  import("./Editor").then((m) => ({ default: m.Editor })),
+);
 
 import { Shopping } from "./Shopping";
 const Planner = lazy(() =>
@@ -55,11 +67,17 @@ const Insights = lazy(() =>
 );
 
 function Header({
-  earned,
+  entries,
+  now,
+  offer,
+  showPlus,
   demo,
   familyMenu,
 }: {
-  earned: boolean;
+  entries: Entry[];
+  now: Date;
+  offer?: Offer;
+  showPlus: () => void;
   demo: boolean;
   familyMenu?: React.ReactNode;
 }) {
@@ -74,37 +92,46 @@ function Header({
         </svg>
         <strong>FinLad</strong>
         {demo && <small>Демо</small>}
-        {familyMenu}
-        <button
-          id="award"
-          aria-label="Достижения"
-          className={earned ? "earned" : ""}
-          onClick={() => dialog.current?.showModal()}
-        >
-          <Trophy size={22} />
-        </button>
-      </header>
-      <dialog id="achievements" ref={dialog} aria-labelledby="badge">
-        <div className="heading">
-          <h2>Достижения</h2>
+        {!offer?.plus && (
           <button
-            className="close"
-            aria-label="Закрыть"
-            onClick={() => dialog.current?.close()}
+            className="plus-chip"
+            onClick={showPlus}
+            aria-label={offer && !offer.pending ? "Купить Plus" : "FinLad Plus"}
           >
-            ×
+            <Star size={15} fill="currentColor" />
+            {offer && !offer.pending ? "Купить Plus" : "Plus"}
           </button>
-        </div>
-        <div id="medal">
-          <Trophy />
-        </div>
-        <h2 id="badge">Первый шаг</h2>
-        <p id="hint">
-          {earned
-            ? "Получено! Первая операция записана."
-            : "Добавь первую операцию, чтобы получить награду."}
-        </p>
-      </dialog>
+        )}
+        {familyMenu}
+        {demo && (
+          <button
+            id="award"
+            aria-label="Достижения"
+            className={entries.some((row) => !row.to) ? "earned" : ""}
+            onClick={() => dialog.current?.showModal()}
+          >
+            <Trophy size={22} />
+          </button>
+        )}
+      </header>
+      {demo && (
+        <dialog id="achievements" ref={dialog} aria-labelledby="badge">
+          <div className="heading">
+            <h2>Достижения</h2>
+            <button
+              className="close"
+              aria-label="Закрыть"
+              onClick={() => dialog.current?.close()}
+            >
+              ×
+            </button>
+          </div>
+          <Habit demo entries={entries} now={now} />
+          <p className="helper">
+            Каждый день с личной записью продлевает серию. Сумма не важна.
+          </p>
+        </dialog>
+      )}
     </>
   );
 }
@@ -418,11 +445,17 @@ export default function App({
       setup: "Бюджет настроен",
       delete: "Операция удалена",
       edit: "Изменения сохранены",
-      add:
-        next.entries.length === 1
-          ? "Получено достижение «Первый шаг»"
-          : "Операция сохранена",
+      add: "Операция сохранена",
     };
+    if (action === "add" && group === "personal") {
+      const now = new Date(),
+        before = habit(entries, now),
+        after = habit(next.entries, now);
+      if (!before.earned && after.earned)
+        messages.add = "Получено достижение «Первый шаг»";
+      else if (after.streak > before.streak && before.next === after.streak)
+        messages.add = "Записано · Дней подряд — " + after.streak;
+    }
     setToast(messages[action]);
     haptic("success");
   }
@@ -484,7 +517,10 @@ export default function App({
       <Header
         familyMenu={familyMenu}
         demo={!remote}
-        earned={entries.length > 0}
+        entries={entries}
+        now={month}
+        offer={personalOffer}
+        showPlus={() => openTab("plus")}
       />
       {hasFamily && tab !== "plus" && tab !== "install" && (
         <nav aria-label="Бюджет" className="switch">
@@ -618,11 +654,19 @@ export default function App({
               <button
                 type="button"
                 className="home-ai"
-                aria-label="ИИ-помощник"
-                onClick={() => setToast("ИИ-помощник в разработке")}
+                aria-label="Ввод фразой или голосом"
+                disabled={blocked}
+                onClick={() => {
+                  setQuick(true);
+                  setEditing(null);
+                }}
               >
-                <Sparkles size={17} />
-                ИИ
+                {assistant?.(group) ? (
+                  <Sparkles size={17} />
+                ) : (
+                  <Mic size={17} />
+                )}
+                {assistant?.(group) ? "ИИ" : "Голосом"}
               </button>
             }
             compact
@@ -658,6 +702,25 @@ export default function App({
         <section className="more-menu">
           <h2>Ещё</h2>
           <div>
+            <button
+              id="open-profile"
+              onClick={() =>
+                document.getElementById(remote ? "settings" : "award")?.click()
+              }
+            >
+              <span className="more-icon">
+                <UserRound size={21} />
+              </span>
+              <span>
+                {remote ? "Профиль" : "Достижения"}
+                <small>
+                  {remote
+                    ? "Друзья, голос и напоминания"
+                    : "Серия дней и награды"}
+                </small>
+              </span>
+              <ChevronRight size={17} />
+            </button>
             <button data-tab="shopping" onClick={() => openTab("shopping")}>
               <span className="more-icon">
                 <ShoppingBasket size={21} />
@@ -872,24 +935,52 @@ export default function App({
         </nav>
       </footer>
       {editing !== undefined && (
-        <Editor
-          initialQuick={quick}
-          preferred={currency}
-          classify={assistant?.(group)}
-          labels={labels}
-          group={group}
-          wallets={wallets}
-          history={masked ? [] : entries}
-          original={editing}
-          onClose={() => {
-            setQuick(false);
-            setEditing(undefined);
-          }}
-          onSaved={(...args) => {
-            setQuick(false);
-            onSaved(...args);
-          }}
-        />
+        <Suspense
+          fallback={
+            <div className="loading-entry" role="status">
+              Открываем запись…
+            </div>
+          }
+        >
+          <Editor
+            initialQuick={quick}
+            preview={
+              masked
+                ? undefined
+                : (delta) => {
+                    const remaining = balance + delta;
+                    const limit = summary.limitLeft;
+                    if (!Number.isSafeInteger(remaining)) return;
+                    try {
+                      const next = forecast(
+                        summary.items,
+                        remaining,
+                        limit === null ? null : limit + Math.min(0, delta),
+                        month,
+                      );
+                      return { daily, after: next.daily, remaining };
+                    } catch {
+                      return;
+                    }
+                  }
+            }
+            preferred={currency}
+            classify={assistant?.(group)}
+            labels={labels}
+            group={group}
+            wallets={wallets}
+            history={masked ? [] : entries}
+            original={editing}
+            onClose={() => {
+              setQuick(false);
+              setEditing(undefined);
+            }}
+            onSaved={(...args) => {
+              setQuick(false);
+              onSaved(...args);
+            }}
+          />
+        </Suspense>
       )}
       <div id="toast" role="status">
         {toast}

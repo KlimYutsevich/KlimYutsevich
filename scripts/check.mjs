@@ -36,6 +36,17 @@ export async function check(env, request = fetch, sales = false) {
     (await read("http://127.0.0.1:3100/api/health"))?.ok === true,
     "Приложение и PostgreSQL доступны",
   );
+  if (env.FINLAD_AI_ENABLED === "1") {
+    record(
+      !!env.OPENAI_API_KEY &&
+        !!env.OPENAI_MODEL &&
+        Number.isInteger(Number(env.FINLAD_AI_DAILY)) &&
+        Number(env.FINLAD_AI_DAILY) > 0 &&
+        Number(env.FINLAD_AI_DAILY) <= 500,
+      "Заданы настройки ИИ. Сеть и доступ к модели проверь отдельно.",
+    );
+  } else
+    note("Внешний ИИ выключен. Для ввода фразой доступен встроенный разбор.");
   if (!chat && !paid && !sales) {
     note("Чат и оплата выключены. Для подключения чата используй команду bot.");
     return { ok, lines };

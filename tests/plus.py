@@ -67,6 +67,7 @@ with sync_playwright() as pw:
     access.update(plus=True, subscription=space["id"], until="2030-01-01T10:00:00.000Z")
     page.reload()
     expect(page.locator("#plus-panel summary")).to_contain_text("активен")
+    expect(page.locator(".plus-chip")).to_have_count(0)
     page.click("[data-tab=home]")
     page.click("#open-plan")
     expect(page.locator("#plus-panel summary")).to_contain_text("активен")

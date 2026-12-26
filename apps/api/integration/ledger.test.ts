@@ -920,6 +920,7 @@ async function telegramText(
   text: string | { file_id: string; duration: number },
   message_id: number,
 ) {
+  const before = commands.length;
   const result = await fetch(origin + "/api/telegram", {
     method: "POST",
     headers: {
@@ -936,7 +937,16 @@ async function telegramText(
       },
     }),
   });
-  return result.json();
+  const payload = await result.json();
+  if (typeof text !== "string") {
+    expect(payload).toEqual({ ok: true });
+    const deliveries = commands
+      .slice(before)
+      .filter((c) => c.method === "sendMessage" && c.params.chat_id === id);
+    expect(deliveries.length).toBeLessThanOrEqual(1);
+    if (deliveries.length) return deliveries[0].params;
+  }
+  return payload;
 }
 
 test("First signed campaign and chat referral persist, a paid friend counts once and admin data is private", async () => {
@@ -1074,7 +1084,10 @@ test("Reminders require opt-in and private bot contact, use local days and canno
   await run("2027-01-03T17:00Z");
   expect(sent).toHaveLength(3);
   expect(sent[2].text).not.toContain("Сроки");
-  expect((await telegramText(8401, "/stop", 2)).text).toContain("выключены");
+  expect((await telegramText(8401, "/today", 2)).text).toContain(
+    "(Europe/Minsk)",
+  );
+  expect((await telegramText(8401, "/stop", 3)).text).toContain("выключены");
   await run("2027-01-04T17:00Z");
   expect(sent).toHaveLength(3);
   expect((await (await call("profile", token)).json()).daily).toBe(false);

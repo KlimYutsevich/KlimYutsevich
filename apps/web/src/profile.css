@@ -47,3 +47,13 @@ header:has(#settings) #award { margin-left:0; flex:none }
   .pref-list > * { font-size:14px; gap:7px }
   #settings-panel .heading { top:-16px }
 }
+
+.profile-identity, .shortcuts .pref-box > b { display:flex; gap:8px; align-items:center }
+.profile-identity { justify-content:space-between; margin:4px 3px 13px; overflow-wrap:anywhere }
+.profile-identity span { font-size:13px; color:#4e6483; flex:none }
+.shortcuts .pref-box svg { color:var(--blue) }
+.shortcuts ol { padding-left:19px; margin-bottom:0; font-size:14px; line-height:1.45; color:#526179 }
+.shortcuts ol li { display:list-item; padding:0; margin:7px 0; background:none; border:none; min-height:0 }
+.shortcuts .share-link > strong { font-size:15px; letter-spacing:0 }
+.shortcuts .text-button { margin:8px 0 0 }
+#settings-panel .pref-list button > span { flex:none }

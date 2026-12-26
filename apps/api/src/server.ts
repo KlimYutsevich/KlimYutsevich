@@ -269,7 +269,22 @@ export async function createServer(
           !("refunded_payment" in m)
         ) {
           if (secret !== chat.secret) throw new ForbiddenException();
-          return chatReply(db, m, chat, stars, notify, assistant);
+          const response = await chatReply(
+            db,
+            m,
+            chat,
+            stars,
+            notify,
+            assistant,
+          );
+          // Voice recognition can outlive Telegram's webhook connection. Deliver
+          // directly in that case, never both directly and as a webhook answer.
+          if ("voice" in m && "method" in response) {
+            const { method, ...params } = response;
+            await bot("sendMessage", params);
+            return { ok: true };
+          }
+          return response;
         }
       }
       if (!stars && chat && secret === chat.secret) return { ok: true };

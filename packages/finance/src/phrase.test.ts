@@ -58,3 +58,27 @@ test("Dictation keeps one amount exact and rejects multiple operations or partia
   ])
     expect(parsePhrase(input, "RUB")).toBeNull();
 });
+test("Named currencies never silently change the ledger currency", () => {
+  const units = [
+    ["белорусских рублей", "BYN"],
+    ["гривен", "UAH"],
+    ["сумов", "UZS"],
+    ["сомов", "KGS"],
+    ["сомони", "TJS"],
+    ["драмов", "AMD"],
+    ["леев", "MDL"],
+    ["лари", "GEL"],
+    ["азербайджанских манатов", "AZN"],
+    ["туркменских манатов", "TMT"],
+  ] as const;
+  for (const [name, code] of units) {
+    expect(parsePhrase("метро двадцать " + name, code)).toEqual({
+      description: "метро",
+      amount: 2000,
+    });
+    expect(parsePhrase("метро двадцать " + name, "RUB")).toBeNull();
+  }
+  expect(
+    parsePhrase("кофе пять белорусских рублей десять копеек", "BYN")?.amount,
+  ).toBe(510);
+});

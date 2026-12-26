@@ -1,11 +1,11 @@
 import { useState, useRef, lazy, Suspense } from "react";
 import {
-  Settings,
+  UserRound,
+  Mic,
   CirclePlay,
   ChevronRight,
   ChevronLeft,
   Bell,
-  UsersRound,
   ChartNoAxesCombined,
   MessageCircle,
   Gift,
@@ -13,18 +13,28 @@ import {
   FileText,
   Trash2,
   ArrowUpRight,
-  Sparkles,
 } from "lucide-react";
+import type { Entry } from "@finlad/finance";
+import { Habit } from "./Habit";
 import { z } from "zod";
 import { haptic } from "./telegram";
 import { type Request, ShareLink } from "./ShareLink";
 import type { familySchema } from "./Family";
 import "./profile.css";
 
+const Shortcut = lazy(() => import("./Shortcut"));
 const Admin = lazy(() => import("./Admin"));
 const bot = z.string().regex(/^https:\/\/t\.me\/[a-zA-Z0-9_]{5,32}$/);
 const profileSchema = z.object({
   admin: z.boolean(),
+  voice: z.boolean().default(false),
+  aiConsent: z.boolean().default(false),
+  shortcutUrl: z
+    .string()
+    .regex(/^https:\/\/[a-zA-Z0-9.-]+\/api\/shortcut$/)
+    .nullable()
+    .default(null),
+  shortcutUntil: z.iso.datetime().nullable().default(null),
   bot: bot.nullable(),
   support: z
     .string()
@@ -52,6 +62,7 @@ const profileSchema = z.object({
 type SettingsData = z.infer<typeof profileSchema>;
 type Space = { id: string; revision: number };
 type Props = {
+  entries: Entry[];
   replay: () => void;
   request: Request;
   personal: Space & {
@@ -66,7 +77,8 @@ type Props = {
   onDeleted: () => void;
 };
 const titles = {
-  main: "Настройки",
+  main: "Профиль",
+  shortcut: "Голос и команды",
   invite: "Пригласить друзей",
   reminders: "Напоминания",
   delete: "Удаление профиля",
@@ -368,6 +380,7 @@ function DeleteAccount({
 }
 
 export function Profile({
+  entries,
   replay,
   request,
   personal,
@@ -430,7 +443,7 @@ export function Profile({
     <>
       <button
         id="settings"
-        aria-label="Настройки"
+        aria-label="Профиль"
         onClick={() => {
           go("main");
           setData(undefined);
@@ -438,7 +451,7 @@ export function Profile({
           void load();
         }}
       >
-        <Settings size={22} />
+        <UserRound size={22} />
       </button>
       <dialog
         id="settings-panel"
@@ -478,7 +491,58 @@ export function Profile({
         {notice && <p role="status">{notice}</p>}
         {data && page === "main" && (
           <>
+            <div className="profile-identity">
+              <b>
+                {window.Telegram?.WebApp.initDataUnsafe?.user?.first_name
+                  ?.trim()
+                  .slice(0, 40) || "Мой бюджет"}
+              </b>
+              {personal.access &&
+              !personal.access.plus &&
+              !personal.access.pending ? (
+                <button
+                  className="profile-buy"
+                  onClick={() => {
+                    ref.current?.close();
+                    document
+                      .querySelector<HTMLButtonElement>(".plus-chip")
+                      ?.click();
+                  }}
+                >
+                  Купить Plus
+                </button>
+              ) : (
+                <span>
+                  {personal.access?.plus
+                    ? "FinLad Plus"
+                    : personal.access?.pending
+                      ? "Проверяем оплату"
+                      : "Бесплатный тариф"}
+                </span>
+              )}
+            </div>
+            <Habit entries={entries} now={new Date()} />
             <div className="pref-list">
+              <button onClick={() => go("shortcut")}>
+                <Mic />
+                Голос и команды
+                <span>
+                  {data.shortcutUntil
+                    ? "Ключ активен"
+                    : data.voice
+                      ? data.aiConsent
+                        ? "Вкл."
+                        : "Настроить"
+                      : "Диктовка"}
+                </span>
+                <ChevronRight />
+              </button>
+              <button onClick={() => go("invite")}>
+                <Gift />
+                Пригласить друзей
+                <span>{data.bonus > 0 ? "+" + data.bonus : "+1 в плане"}</span>
+                <ChevronRight />
+              </button>
               <button
                 onClick={() => {
                   ref.current?.close();
@@ -502,12 +566,7 @@ export function Profile({
                 </span>
                 <ChevronRight />
               </button>
-              <button onClick={() => go("invite")}>
-                <UsersRound />
-                Пригласить друзей
-                <span>{data.bonus > 0 ? "+" + data.bonus : ""}</span>
-                <ChevronRight />
-              </button>
+
               {data.admin && (
                 <button onClick={() => go("admin")}>
                   <ChartNoAxesCombined />
@@ -546,16 +605,25 @@ export function Profile({
                 <span />
                 <ArrowUpRight />
               </a>
-              <div>
-                <Sparkles />
-                ИИ<span>В разработке</span>
-              </div>
             </div>
             <button className="remove" onClick={() => go("delete")}>
               <Trash2 size={16} />
               Удалить профиль
             </button>
           </>
+        )}
+        {data && page === "shortcut" && (
+          <Suspense fallback={<p role="status">Загружаем…</p>}>
+            <Shortcut
+              data={data}
+              busy={busy}
+              setBusy={setBusy}
+              request={request}
+              update={(until) => setData({ ...data, shortcutUntil: until })}
+              refresh={load}
+              plus={!!personal.access?.plus}
+            />
+          </Suspense>
         )}
         {data && page === "reminders" && (
           <Reminders

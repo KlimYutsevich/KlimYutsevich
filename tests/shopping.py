@@ -26,7 +26,8 @@ with sync_playwright() as pw:
 
     before=page.inner_text("#balance")
     page.click(".home-ai")
-    expect(page.locator("#toast")).to_have_text("ИИ-помощник в разработке")
+    expect(page.locator("#phrase")).to_be_focused()
+    page.click("#quick .close")
     assert not requests
     fits()
     page.click("[data-tab=more]")
@@ -77,4 +78,4 @@ with sync_playwright() as pw:
     expect(page.locator("#rows .edit-row")).to_have_count(0)
     assert not errors,errors
     browser.close()
-    print("Shopping, checked state, cleanup, scope, masking, AI placeholder and no transactions passed")
+    print("Shopping, checked state, cleanup, scope, masking, voice entry and no transactions passed")
